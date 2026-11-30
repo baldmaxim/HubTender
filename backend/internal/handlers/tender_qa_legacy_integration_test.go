@@ -99,14 +99,17 @@ func TestTenderQALegacy_PreviewWritesNothing(t *testing.T) {
 	if tt.Questions != 9 || tt.Clarifications != 10 || tt.New != 19 || tt.Unchanged != 0 || tt.Changed != 0 || tt.Disputed != len(p.Disputed) {
 		t.Errorf("totals: %+v", tt)
 	}
-	var unmatched int
+	var ambiguous int
 	for _, d := range p.Disputed {
-		if strings.HasPrefix(d.Reason, "Ответственный") {
-			unmatched++
+		if strings.Contains(d.Reason, "Ответственный не найден") {
+			t.Errorf("«не найден» не должен попадать в сверку: %+v", d)
+		}
+		if strings.Contains(d.Reason, "Ответственный неоднозначен") {
+			ambiguous++
 		}
 	}
-	if unmatched == 0 {
-		t.Errorf("нет спорных строк по ответственным: %+v", p.Disputed)
+	if ambiguous == 0 {
+		t.Errorf("нет спорных строк по неоднозначным ответственным: %+v", p.Disputed)
 	}
 }
 
@@ -155,8 +158,9 @@ func TestTenderQALegacy_ApplyScenario(t *testing.T) {
 		!strings.Contains(got, "Ответственный неоднозначен") || !strings.Contains(got, "Строка-продолжение R11") {
 		t.Errorf("Q3: %s", got)
 	}
-	if got := f.str(`SELECT needs_review FROM public.tender_qa_questions WHERE tender_number = $1 AND legacy_key = 'Вопросы|2|4'`, n); !strings.Contains(got, "Ответственный не найден: «"+names.C+" В.В.»") {
-		t.Errorf("Q4: %s", got)
+	if got := f.str(`SELECT COALESCE(responsible_id::text, '-') || '|' || COALESCE(responsible_name, '-') || '|' || COALESCE(needs_review, '')
+		FROM public.tender_qa_questions WHERE tender_number = $1 AND legacy_key = 'Вопросы|2|4'`, n); !strings.HasPrefix(got, "-|"+names.C+" В.В.|") || strings.Contains(got, "Ответственный") {
+		t.Errorf("Q4 (не найден: имя текстом, без сверки по ответственному): %s", got)
 	}
 	if got := f.str(`SELECT to_char(created_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD') FROM public.tender_qa_questions WHERE tender_number = $1 AND legacy_key = 'Вопросы|1|2'`, n); got != "2026-11-18" {
 		t.Errorf("created_at Q2 = %s", got)
@@ -198,12 +202,12 @@ func TestTenderQALegacy_ApplyScenario(t *testing.T) {
 
 	// Уточнения: разделы = листы, статусы исполнения.
 	for q, want := range map[string]int{
-		`SELECT count(*) FROM public.tender_qa_clarifications WHERE tender_number = $1 AND kind = 'tz_edit' AND section = 'ЭОМ, СС' AND legacy_sheet = 'ЭОМ, СС'`:            4,
-		`SELECT count(*) FROM public.tender_qa_clarifications WHERE tender_number = $1 AND kind = 'calc_check' AND section = 'Общестрой'`:                                    5,
-		`SELECT count(*) FROM public.tender_qa_clarifications WHERE tender_number = $1 AND kind = 'tz_edit' AND section = 'Несоответствия СТУ/ТУ'`:                           1,
-		`SELECT count(*) FROM public.tender_qa_clarifications WHERE tender_number = $1 AND legacy_key = 'Общестрой|4' AND exec_status = 'done' AND needs_review IS NOT NULL`: 1,
-		`SELECT count(*) FROM public.tender_qa_clarifications WHERE tender_number = $1 AND exec_status = 'in_progress'`:                                                      1,
-		`SELECT count(DISTINCT seq) FROM public.tender_qa_clarifications WHERE tender_number = $1`:                                                                           10,
+		`SELECT count(*) FROM public.tender_qa_clarifications WHERE tender_number = $1 AND kind = 'tz_edit' AND section = 'ЭОМ, СС' AND legacy_sheet = 'ЭОМ, СС'`:                                                                     4,
+		`SELECT count(*) FROM public.tender_qa_clarifications WHERE tender_number = $1 AND kind = 'calc_check' AND section = 'Общестрой'`:                                                                                             5,
+		`SELECT count(*) FROM public.tender_qa_clarifications WHERE tender_number = $1 AND kind = 'tz_edit' AND section = 'Несоответствия СТУ/ТУ'`:                                                                                    1,
+		`SELECT count(*) FROM public.tender_qa_clarifications WHERE tender_number = $1 AND legacy_key = 'Общестрой|4' AND exec_status = 'done' AND needs_review IS NULL AND responsible_id IS NULL AND responsible_name LIKE '%В.В.'`: 1,
+		`SELECT count(*) FROM public.tender_qa_clarifications WHERE tender_number = $1 AND exec_status = 'in_progress'`:                                                                                                               1,
+		`SELECT count(DISTINCT seq) FROM public.tender_qa_clarifications WHERE tender_number = $1`:                                                                                                                                    10,
 	} {
 		if c := f.count(q, n); c != want {
 			t.Errorf("%s → %d, ожидалось %d", q, c, want)

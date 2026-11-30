@@ -127,7 +127,7 @@ func (s *TenderQAService) legacyParse(ctx context.Context, sess *QASession, data
 		return nil, qaValidation("В файле не распознаны листы вопросов или уточнений по ТЗ")
 	}
 
-	users, err := s.Users(ctx, sess)
+	users, err := s.repo.LegacyCandidateUsers(ctx)
 	if err != nil {
 		return nil, err
 	}

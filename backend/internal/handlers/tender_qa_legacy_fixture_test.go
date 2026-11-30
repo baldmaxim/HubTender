@@ -18,7 +18,7 @@ import (
 type qaLegacyNames struct {
 	A string // единственная учётка «A Алексей Александрович» → привязка
 	B string // две учётки «B Борис Борисович» → неоднозначно
-	C string // нет учётки → не найден
+	C string // нет учётки → имя остаётся текстом, без сверки
 }
 
 func qaITSurname(prefix string) string {
@@ -201,9 +201,11 @@ func (f *qaFixture) legacyPost(user, number, endpoint string, file []byte, optio
 	return qaResp{rec}
 }
 
-// qaLegacyUsers создаёт учётки ответственных: одна для A, две одинаковые для B.
+// qaLegacyUsers создаёт учётки ответственных: одна для A (отключённая, без страниц — бывший сотрудник,
+// всё равно привязывается), две одинаковые для B.
 func (f *qaFixture) qaLegacyUsers(n qaLegacyNames) (a string) {
-	a = f.newUser("engineer", n.A+" Алексей Александрович", `["/tenders"]`)
+	a = f.newUser("engineer", n.A+" Алексей Александрович", `[]`)
+	f.exec(`UPDATE public.users SET access_enabled = false WHERE id = $1::uuid`, a)
 	f.newUser("engineer", n.B+" Борис Борисович", `["/tenders"]`)
 	f.newUser("engineer", n.B+" Борис Борисович", `["/tenders"]`)
 	return a

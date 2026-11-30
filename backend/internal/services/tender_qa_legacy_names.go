@@ -9,7 +9,9 @@ import (
 )
 
 // Привязка исходного имени ответственного из таблицы («Иванов А.А.») к учётке по users.full_name:
-// фамилия + инициалы (§8). Ноль или несколько совпадений — имя остаётся текстом, запись уходит на сверку.
+// фамилия + инициалы (§8). Кандидаты — все одобренные пользователи, включая отключённых. Точка после инициалов
+// не обязательна, одна инициала допустима. Нет совпадений — имя остаётся текстом без сверки (для истории это
+// нормально); несколько — имя остаётся текстом, запись уходит на сверку.
 
 type qaPersonName struct {
 	surname  string
@@ -42,7 +44,7 @@ func qaParseSourceName(raw string) (qaPersonName, bool) {
 }
 
 // QAMatchResponsible ищет учётку по исходному имени. Возвращает (id, "") при одном совпадении,
-// иначе ("", причина сверки). Пустое имя — ("", "").
+// при неоднозначности ("", причина сверки), при отсутствии совпадений и пустом имени — ("", "").
 func QAMatchResponsible(raw string, users []repository.QAUser) (string, string) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -50,7 +52,7 @@ func QAMatchResponsible(raw string, users []repository.QAUser) (string, string) 
 	}
 	src, ok := qaParseSourceName(raw)
 	if !ok {
-		return "", fmt.Sprintf("Ответственный не найден: «%s»", raw)
+		return "", ""
 	}
 	var hits []string
 	for _, u := range users {
@@ -73,7 +75,7 @@ func QAMatchResponsible(raw string, users []repository.QAUser) (string, string) 
 	case 1:
 		return hits[0], ""
 	case 0:
-		return "", fmt.Sprintf("Ответственный не найден: «%s»", raw)
+		return "", ""
 	}
 	return "", fmt.Sprintf("Ответственный неоднозначен: «%s»", raw)
 }
