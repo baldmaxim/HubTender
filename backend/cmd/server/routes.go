@@ -439,6 +439,9 @@ func newRouter(
 		r.Patch("/api/v1/construction-object-documents/{docId}", d.objectDocumentsH.UpdateMeta)
 		r.Delete("/api/v1/construction-object-documents/{docId}", d.objectDocumentsH.Delete)
 
+		// Вопросы и уточнения по тендеру (доступ проверяет сервис).
+		d.tenderQAH.Register(r)
+
 		// Этап 2.5: AI-администрирование OpenRouter — настоящий server-side
 		// role-гейт (RequireRoles), не только frontend page-ACL. Non-admin
 		// получает 403 на все /api/v1/admin/ai/*.

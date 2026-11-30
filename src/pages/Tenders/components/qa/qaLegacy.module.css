@@ -1,0 +1,96 @@
+/* Перенос из таблицы: mobile-first (база 360 px); на телефоне окно — на весь экран. */
+
+.body {
+  max-height: calc(100dvh - 150px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 12px;
+  margin: 0;
+}
+
+.stat {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.statName {
+  color: var(--qa-muted);
+  overflow-wrap: anywhere;
+}
+
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: baseline;
+  overflow-wrap: anywhere;
+}
+
+.reasonList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reasonItem {
+  padding: 6px 10px;
+  border: 1px solid var(--qa-border);
+  border-radius: var(--qa-radius);
+  background: var(--qa-fill);
+  overflow-wrap: anywhere;
+}
+
+.toggleBtn {
+  align-self: flex-start;
+  min-height: 44px;
+}
+
+.directionGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.directionGroup :global(.ant-radio-wrapper) {
+  min-height: 44px;
+  align-items: center;
+}
+
+@media (max-width: 767px) {
+  .wrap :global(.ant-modal) {
+    top: 0;
+    max-width: 100vw;
+    margin: 0;
+    padding: 0;
+  }
+
+  .wrap :global(.ant-modal-content) {
+    min-height: 100dvh;
+    border-radius: 0;
+  }
+
+  .body {
+    max-height: calc(100dvh - 130px);
+  }
+}
+
+@media (min-width: 768px) {
+  .body {
+    max-height: calc(100dvh - 220px);
+  }
+
+  .stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

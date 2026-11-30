@@ -1,0 +1,445 @@
+/* «Вопросы и уточнения»: цвета приходят из токенов antd через --qa-* (см. qaCssVars.ts).
+   Корень раздела и каждый Drawer получают переменные на своей обёртке. Mobile-first: база — 360 px. */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  color: var(--qa-text);
+}
+
+.rootAlert {
+  margin: 0;
+}
+
+.center {
+  display: flex;
+  justify-content: center;
+  padding: 32px 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.segments {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.segments::-webkit-scrollbar {
+  display: none;
+}
+
+/* Подписи сегментов не переносятся и не сжимаются: при нехватке места полоса прокручивается. */
+.segments > :global(.ant-segmented) {
+  width: max-content;
+}
+
+.segments :global(.ant-segmented-item) {
+  flex: none;
+}
+
+.segments :global(.ant-segmented-item-label) {
+  white-space: nowrap;
+}
+
+.toolbarActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.toolbarActions > * {
+  max-width: 100%;
+}
+
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.filterSearch {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.filterSelect {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.tableWrap {
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+}
+
+.rowClickable {
+  cursor: pointer;
+}
+
+.clamp2,
+.clamp3 {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+
+.clamp2 {
+  -webkit-line-clamp: 2;
+}
+
+.clamp3 {
+  -webkit-line-clamp: 3;
+}
+
+.muted {
+  color: var(--qa-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.errorText {
+  color: var(--qa-danger);
+}
+
+.accounted {
+  color: var(--qa-success);
+}
+
+/* Карточки (< 768 px) */
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.card,
+.clarRow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--qa-border);
+  border-radius: var(--qa-radius);
+  background: var(--qa-bg);
+  color: var(--qa-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: background-color 0.15s ease-out, border-color 0.15s ease-out;
+}
+
+.card:hover,
+.clarRow:hover {
+  background: var(--qa-fill);
+  border-color: var(--qa-accent);
+}
+
+.cardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+/* Drawer */
+.drawerScope {
+  min-width: 0;
+  padding-bottom: env(safe-area-inset-bottom);
+  color: var(--qa-text);
+}
+
+.drawerBody {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.blockHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.blockTitle {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.blockBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.plainList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inlineRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.answer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--qa-border);
+  border-radius: var(--qa-radius);
+  background: var(--qa-fill);
+}
+
+.answerHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.sources {
+  margin: 0;
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+}
+
+.mine {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+/* Вложения */
+.attachments {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attachment {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.attachmentRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.attachmentName {
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.preview {
+  max-width: 100%;
+  max-height: 240px;
+  object-fit: contain;
+}
+
+.uploadRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 8px;
+}
+
+.hiddenInput {
+  display: none;
+}
+
+/* Формы */
+.form {
+  min-width: 0;
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0 12px;
+}
+
+.formFooter {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding: 8px 0 calc(8px + env(safe-area-inset-bottom));
+  background: var(--qa-bg-elevated);
+}
+
+.links {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.linkRow {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-self: stretch;
+}
+
+.linkQuestion,
+.linkAnswer {
+  width: 100%;
+  min-width: 0;
+}
+
+/* Тач-экраны: шрифт полей ≥ 16 px (иначе Safari зумит), тап-цели ≥ 44 px.
+   У allowClear шрифт задаёт обёртка .ant-input-affix-wrapper — ставим и ей. */
+@media (max-width: 767px), (pointer: coarse) {
+  .root :global(.ant-input),
+  .root :global(.ant-input-affix-wrapper),
+  .root :global(.ant-select-selection-search-input),
+  .root :global(.ant-select),
+  .drawerScope :global(.ant-input),
+  .drawerScope :global(.ant-input-affix-wrapper),
+  .drawerScope :global(.ant-select-selection-search-input),
+  .drawerScope :global(.ant-select) {
+    font-size: 16px;
+  }
+
+  .root :global(.ant-btn),
+  .drawerScope :global(.ant-btn),
+  .root :global(.ant-select-selector),
+  .drawerScope :global(.ant-select-selector) {
+    min-height: 44px;
+  }
+
+  .root :global(.ant-segmented-item),
+  .drawerScope :global(.ant-checkbox-wrapper) {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  /* Крестик очистки: зона касания 44 × 44 вокруг иконки. */
+  .root :global(.ant-input-clear-icon),
+  .root :global(.ant-select-clear),
+  .drawerScope :global(.ant-input-clear-icon),
+  .drawerScope :global(.ant-select-clear) {
+    position: relative;
+    font-size: 16px;
+  }
+
+  .root :global(.ant-input-clear-icon)::after,
+  .root :global(.ant-select-clear)::after,
+  .drawerScope :global(.ant-input-clear-icon)::after,
+  .drawerScope :global(.ant-select-clear)::after {
+    position: absolute;
+    inset: -14px;
+    content: '';
+  }
+}
+
+@media (min-width: 576px) {
+  .filterSearch {
+    flex: 2 1 240px;
+  }
+
+  .filterSelect {
+    flex: 1 1 160px;
+  }
+
+  .formGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .linkRow {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .linkQuestion {
+    flex: 2 1 0;
+  }
+
+  .linkAnswer {
+    flex: 1 1 0;
+  }
+}
+
+/* Телефон: кнопки и сегменты тулбара — тап-цель ≥ 44 px. */
+@media (max-width: 767px) {
+  .toolbar :global(.ant-btn) {
+    min-height: 44px;
+  }
+
+  .toolbarActions :global(.ant-btn) {
+    white-space: normal;
+    height: auto;
+  }
+
+  .segments :global(.ant-segmented-item-label) {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .clarRow {
+    transition: none;
+  }
+}

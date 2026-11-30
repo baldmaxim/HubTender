@@ -79,6 +79,7 @@ type deps struct {
 	positionFiltersH    *handlers.PositionFiltersHandler
 	notificationsH      *handlers.NotificationsHandler
 	tenderRegistryH     *handlers.TenderRegistryHandler
+	tenderQAH           *handlers.TenderQAHandler
 	registryBotH        *handlers.TenderRegistryBotHandler
 	registryExportH     *handlers.TenderRegistryExportHandler
 	verifBotH           *handlers.VerificationBotHandler
@@ -532,6 +533,7 @@ func buildDeps(
 		positionFiltersH:  handlers.NewPositionFiltersHandler(positionFiltersSvc),
 		notificationsH:    handlers.NewNotificationsHandler(notificationsSvc),
 		tenderRegistryH:   handlers.NewTenderRegistryHandler(tenderRegistrySvc),
+		tenderQAH:         handlers.NewTenderQAHandler(services.NewTenderQAService(repository.NewTenderQARepo(pool))),
 		registryExportH:   handlers.NewTenderRegistryExportHandler(tenderRegistrySvc),
 		registryBotH: handlers.NewTenderRegistryBotHandler(services.NewTenderRegistryBotService(
 			repository.NewTenderRegistryBotRepo(pool), cfg.AppBaseURL)),

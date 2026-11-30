@@ -1,0 +1,80 @@
+import { FC, ReactNode, useCallback, useMemo, useState } from 'react';
+import { ImportsView } from './ImportsView';
+import { PackagesView } from './PackagesView';
+import { QaToolbarActions } from './QaToolbarActions';
+import type { IQaExtraSegment, IQaSectionContext } from './qaSectionTypes';
+import { TenderQaSection } from './TenderQaSection';
+
+interface ITenderQaWithToolsProps {
+  /** id строки «Перечня тендеров». */
+  registryId: string;
+  /**
+   * ТОЧКА РАСШИРЕНИЯ «Перенос из таблицы»: следующий шаг передаёт сюда кнопку и её модалку
+   * (рендерится в тулбаре координатора после «Загрузить ответы»; ctx.reloadQuestions и
+   * ctx.reloadClarifications — для обновления списков после записи).
+   */
+  renderLegacyAction?: (ctx: IQaSectionContext) => ReactNode;
+}
+
+/**
+ * «Вопросы и уточнения» с инструментами координатора: пакеты для заказчика и загрузка ответов.
+ * Хранит общее состояние (мастер, импорт, счётчик обновления списков) и собирает слоты TenderQaSection.
+ */
+export const TenderQaWithTools: FC<ITenderQaWithToolsProps> = ({ registryId, renderLegacyAction }) => {
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [importState, setImportState] = useState<{ open: boolean; sourceId: string | null }>({
+    open: false,
+    sourceId: null,
+  });
+
+  const bump = useCallback(() => setRefreshKey((k) => k + 1), []);
+
+  const renderToolbarActions = useCallback(
+    (ctx: IQaSectionContext) => (
+      <QaToolbarActions
+        ctx={ctx}
+        wizardOpen={wizardOpen}
+        onWizardOpenChange={setWizardOpen}
+        importOpen={importState.open}
+        importSourceId={importState.sourceId}
+        onImportOpenChange={(open) => setImportState((prev) => ({ open, sourceId: open ? prev.sourceId : null }))}
+        onChanged={bump}
+        legacyAction={renderLegacyAction?.(ctx)}
+      />
+    ),
+    [wizardOpen, importState, bump, renderLegacyAction],
+  );
+
+  const extraSegments = useMemo<IQaExtraSegment[]>(
+    () => [
+      {
+        key: 'packages',
+        label: 'Пакеты',
+        coordinatorOnly: true,
+        render: (ctx) => <PackagesView ctx={ctx} refreshKey={refreshKey} onChanged={bump} />,
+      },
+      {
+        key: 'imports',
+        label: 'Загрузки',
+        coordinatorOnly: true,
+        render: (ctx) => (
+          <ImportsView
+            ctx={ctx}
+            refreshKey={refreshKey}
+            onOpen={(sourceId) => setImportState({ open: true, sourceId })}
+          />
+        ),
+      },
+    ],
+    [refreshKey, bump],
+  );
+
+  return (
+    <TenderQaSection
+      registryId={registryId}
+      renderToolbarActions={renderToolbarActions}
+      extraSegments={extraSegments}
+    />
+  );
+};

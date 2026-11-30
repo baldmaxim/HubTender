@@ -1,0 +1,249 @@
+/* Пакеты и загрузка ответов: цвета — через --qa-* (см. qaCssVars.ts), mobile-first (база 360 px).
+   Содержимое Drawer/Modal рендерится вне корня раздела — оборачивать в .scope со style={cssVars}. */
+
+.scope {
+  min-width: 0;
+  padding-bottom: env(safe-area-inset-bottom);
+  color: var(--qa-text);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.grow {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.fullWidth {
+  width: 100%;
+  min-width: 0;
+}
+
+.tableWrap {
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+}
+
+.pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.heading {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.error {
+  color: var(--qa-danger);
+}
+
+.muted {
+  color: var(--qa-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.clamp3 {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.itemList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--qa-border);
+  border-radius: var(--qa-radius);
+  background: var(--qa-fill);
+}
+
+/* Карточка (пакет, источник, строка импорта) для экранов < 768 px */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--qa-border);
+  border-radius: var(--qa-radius);
+  background: var(--qa-bg);
+}
+
+.cardClickable {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: background-color 0.15s ease-out, border-color 0.15s ease-out;
+}
+
+.cardClickable:hover {
+  background: var(--qa-fill);
+  border-color: var(--qa-accent);
+}
+
+.cardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+/* Мастер пакета */
+.pickRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--qa-border);
+}
+
+.pickMain {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.moveBtns {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+}
+
+.touchBtn {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.stepsWrap {
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+}
+
+.moveBtn {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* Импорт, шаг 3 */
+.summary {
+  margin: 0;
+}
+
+.rowImages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rowImage {
+  max-width: 96px;
+  max-height: 96px;
+  object-fit: cover;
+  border-radius: var(--qa-radius);
+}
+
+.cellStack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.previewTable {
+  font-size: 12px;
+}
+
+.headerRowMark {
+  font-weight: 600;
+  background: var(--qa-accent-bg);
+}
+
+/* Тач-экраны: шрифт полей ≥ 16 px (Safari не зумит), тап-цели ≥ 44 px. */
+@media (max-width: 767px), (pointer: coarse) {
+  .scope :global(.ant-input),
+  .scope :global(.ant-input-affix-wrapper),
+  .scope :global(.ant-input-number),
+  .scope :global(.ant-input-number-input),
+  .scope :global(.ant-picker),
+  .scope :global(.ant-picker-input > input),
+  .scope :global(.ant-select),
+  .scope :global(.ant-select-selection-search-input) {
+    font-size: 16px;
+  }
+
+  .scope :global(.ant-btn),
+  .touchBtn,
+  .scope :global(.ant-select-selector),
+  .scope :global(.ant-input-number),
+  .scope :global(.ant-picker) {
+    min-height: 44px;
+  }
+
+  .scope :global(.ant-checkbox-wrapper),
+  .scope :global(.ant-segmented-item) {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .scope :global(.ant-input-clear-icon),
+  .scope :global(.ant-select-clear),
+  .scope :global(.ant-picker-clear) {
+    position: relative;
+    font-size: 16px;
+  }
+
+  .scope :global(.ant-input-clear-icon)::after,
+  .scope :global(.ant-select-clear)::after,
+  .scope :global(.ant-picker-clear)::after {
+    position: absolute;
+    inset: -14px;
+    content: '';
+  }
+}
+
+@media (min-width: 768px) {
+  .grow {
+    flex-basis: 240px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cardClickable {
+    transition: none;
+  }
+}

@@ -21,6 +21,8 @@ import { getTenderControlVars, getTenderMonitorPalette } from '../utils/tenderMo
 import { SENT_STATUS_VALUE } from '../utils/tenderMonitorDraft';
 import { useTenderMonitorEdit } from '../hooks/useTenderMonitorEdit';
 import { TenderMonitorInfo } from './TenderMonitorInfo';
+import { renderLegacyImportAction } from './qa/renderLegacyImportAction';
+import { TenderQaWithTools } from './qa/TenderQaWithTools';
 import {
   ChronologyEditor,
   PackageEditor,
@@ -30,7 +32,7 @@ import {
 
 const { Text } = Typography;
 
-type ModalTab = 'info' | 'timeline' | 'package';
+export type ModalTab = 'info' | 'timeline' | 'package' | 'qa';
 
 interface TenderMonitorModalProps {
   open: boolean;
@@ -62,10 +64,12 @@ export const TenderMonitorModal: React.FC<TenderMonitorModalProps> = ({
   const [activeTab, setActiveTab] = useState<ModalTab>(initialTab);
   // Плавная смена «просмотр ↔ редактирование»; при открытии окна — без неё, у окна своя анимация.
   const [animateMode, setAnimateMode] = useState(false);
+  // «Вопросы» монтируются при первом открытии вкладки (для этого тендера) и не участвуют в черновике.
+  const [qaMountedFor, setQaMountedFor] = useState<string | null>(null);
   const edit = useTenderMonitorEdit({ tender, open, statuses, onUpdate });
   const { draft, editing } = edit;
 
-  const modalTabKeys: ModalTab[] = ['info', 'timeline', 'package'];
+  const modalTabKeys: ModalTab[] = ['info', 'timeline', 'package', 'qa'];
   const goToTabOffset = (delta: number) => {
     const index = modalTabKeys.indexOf(activeTab);
     // Циклический переход по вкладкам модалки (последняя↔первая в обе стороны).
@@ -84,6 +88,11 @@ export const TenderMonitorModal: React.FC<TenderMonitorModalProps> = ({
       setActiveTab(initialTab);
     }
   }, [initialTab, open, tender?.id]);
+
+  useEffect(() => {
+    if (!open) setQaMountedFor(null);
+    else if (activeTab === 'qa' && tender) setQaMountedFor(tender.id);
+  }, [open, activeTab, tender]);
 
   const chronologyItems = useMemo(() => (tender ? getChronologyItems(tender) : []), [tender]);
   const packageItems = useMemo(() => (tender ? getPackageItems(tender) : []), [tender]);
@@ -224,7 +233,7 @@ export const TenderMonitorModal: React.FC<TenderMonitorModalProps> = ({
                     Позвонить
                   </button>
                 ) : null}
-                {!readOnly ? (
+                {!readOnly && activeTab !== 'qa' ? (
                   <button type="button" className="tm-btn" onClick={startEdit}>
                     <EditOutlined aria-hidden />
                     Редактировать
@@ -243,6 +252,7 @@ export const TenderMonitorModal: React.FC<TenderMonitorModalProps> = ({
             { key: 'info' as const, label: 'Информация', count: null },
             { key: 'timeline' as const, label: 'Хронология', count: chronologyItems.length },
             { key: 'package' as const, label: 'Тендерный пакет', count: packageItems.length },
+            { key: 'qa' as const, label: 'Вопросы', count: null },
           ].map((tab) => (
             <button
               key={tab.key}
@@ -258,15 +268,15 @@ export const TenderMonitorModal: React.FC<TenderMonitorModalProps> = ({
         </div>
 
         <div
-          {...(isPhoneDevice ? contentSwipe : {})}
-          style={{ paddingTop: 14, ...(isPhoneDevice ? { touchAction: 'pan-y' as const } : {}) }}
+          {...(isPhoneDevice && activeTab !== 'qa' ? contentSwipe : {})}
+          style={{ paddingTop: 14, ...(isPhoneDevice && activeTab !== 'qa' ? { touchAction: 'pan-y' as const } : {}) }}
         >
           {/* Все три панели рендерятся всегда и накладываются в одну grid-ячейку:
               высота окна = самой высокой (Информация), активная видна и прижата к верху — окно не «прыгает». */}
           <div
             key={editing ? 'edit' : 'view'}
             className={animateMode ? 'tm-view-enter' : undefined}
-            style={{ display: 'grid', gridTemplateColumns: '1fr', alignItems: 'start' }}
+            style={{ display: activeTab === 'qa' ? 'none' : 'grid', gridTemplateColumns: '1fr', alignItems: 'start' }}
           >
             <div className={panelClassName('info')} style={panelStyle('info')}>
               <TenderMonitorInfo
@@ -297,6 +307,13 @@ export const TenderMonitorModal: React.FC<TenderMonitorModalProps> = ({
               )}
             </div>
           </div>
+
+          {/* «Вопросы» — вне общей grid-ячейки (иначе высота панели растянет окно на других вкладках). */}
+          {qaMountedFor === tender.id ? (
+            <div style={activeTab === 'qa' ? undefined : { display: 'none' }}>
+              <TenderQaWithTools registryId={tender.id} renderLegacyAction={renderLegacyImportAction} />
+            </div>
+          ) : null}
         </div>
       </div>
     </Modal>

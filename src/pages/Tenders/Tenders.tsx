@@ -12,7 +12,7 @@ import { useTenderDeleteMode } from './hooks/useTenderDeleteMode';
 import { useWonYearFilter } from './hooks/useWonYearFilter';
 import { TenderAddForm } from './components';
 import ImportTendersModal from './ImportTendersModal';
-import TenderMonitorModal from './components/TenderMonitorModal';
+import TenderMonitorModal, { type ModalTab } from './components/TenderMonitorModal';
 import TenderMonitorTable, { type TenderViewMode } from './components/TenderMonitorTable';
 import { TenderKanbanBoard } from './components/kanban/TenderKanbanBoard';
 import { CallListPopover } from './components/CallListPopover';
@@ -114,7 +114,7 @@ const Tenders: React.FC = () => {
   const [sortDirection, setSortDirection] = useState<TenderMonitorSortDirection>('desc');
   const [selectedTender, setSelectedTender] = useState<TenderRegistryWithRelations | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
-  const [detailInitialTab, setDetailInitialTab] = useState<'info' | 'timeline' | 'package'>('info');
+  const [detailInitialTab, setDetailInitialTab] = useState<ModalTab>('info');
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
   const [viewMode, setViewMode] = useState<TenderViewMode>(readViewMode);
@@ -229,7 +229,7 @@ const Tenders: React.FC = () => {
 
   const handleOpenTender = (
     tender: TenderRegistryWithRelations,
-    tab: 'info' | 'timeline' | 'package' = 'info'
+    tab: ModalTab = 'info'
   ) => {
     setSelectedTender(tender);
     setDetailInitialTab(tab);

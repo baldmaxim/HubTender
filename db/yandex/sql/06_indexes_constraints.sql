@@ -900,3 +900,228 @@ CREATE INDEX IF NOT EXISTS idx_analog_applications_position
     ON public.analog_applications (client_position_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_analog_applications_tender
     ON public.analog_applications (tender_id);
+
+-- ─── «Вопросы и уточнения» по тендеру (см. incremental/2026_11_tender_qa.sql) ───────
+-- tender_qa_questions
+ALTER TABLE public.tender_qa_questions ADD CONSTRAINT tender_qa_questions_pkey
+    PRIMARY KEY (id);
+ALTER TABLE public.tender_qa_questions ADD CONSTRAINT tender_qa_questions_tender_number_check
+    CHECK (btrim(tender_number) <> '');
+ALTER TABLE public.tender_qa_questions ADD CONSTRAINT tender_qa_questions_tender_seq_key
+    UNIQUE (tender_number, seq);
+ALTER TABLE public.tender_qa_questions ADD CONSTRAINT tender_qa_questions_tender_legacy_key_key
+    UNIQUE (tender_number, legacy_key);
+ALTER TABLE public.tender_qa_questions ADD CONSTRAINT tender_qa_questions_direction_check
+    CHECK (direction IN ('outgoing', 'incoming'));
+ALTER TABLE public.tender_qa_questions ADD CONSTRAINT tender_qa_questions_status_check
+    CHECK (status IN ('draft', 'review', 'ready', 'sent', 'partial', 'answered', 'closed', 'withdrawn'));
+ALTER TABLE public.tender_qa_questions ADD CONSTRAINT tender_qa_questions_parent_question_id_fkey
+    FOREIGN KEY (parent_question_id) REFERENCES public.tender_qa_questions(id) ON DELETE SET NULL;
+ALTER TABLE public.tender_qa_questions ADD CONSTRAINT tender_qa_questions_client_position_id_fkey
+    FOREIGN KEY (client_position_id) REFERENCES public.client_positions(id) ON DELETE SET NULL;
+ALTER TABLE public.tender_qa_questions ADD CONSTRAINT tender_qa_questions_author_id_fkey
+    FOREIGN KEY (author_id) REFERENCES public.users(id) ON DELETE SET NULL;
+ALTER TABLE public.tender_qa_questions ADD CONSTRAINT tender_qa_questions_responsible_id_fkey
+    FOREIGN KEY (responsible_id) REFERENCES public.users(id) ON DELETE SET NULL;
+ALTER TABLE public.tender_qa_questions ADD CONSTRAINT tender_qa_questions_decision_by_fkey
+    FOREIGN KEY (decision_by) REFERENCES public.users(id) ON DELETE SET NULL;
+ALTER TABLE public.tender_qa_questions ADD CONSTRAINT tender_qa_questions_accounted_by_fkey
+    FOREIGN KEY (accounted_by) REFERENCES public.users(id) ON DELETE SET NULL;
+ALTER TABLE public.tender_qa_questions ADD CONSTRAINT tender_qa_questions_closed_by_fkey
+    FOREIGN KEY (closed_by) REFERENCES public.users(id) ON DELETE SET NULL;
+ALTER TABLE public.tender_qa_questions ADD CONSTRAINT tender_qa_questions_created_by_fkey
+    FOREIGN KEY (created_by) REFERENCES public.users(id) ON DELETE SET NULL;
+ALTER TABLE public.tender_qa_questions ADD CONSTRAINT tender_qa_questions_updated_by_fkey
+    FOREIGN KEY (updated_by) REFERENCES public.users(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_tender_qa_questions_tender_status
+    ON public.tender_qa_questions (tender_number, status);
+CREATE INDEX IF NOT EXISTS idx_tender_qa_questions_responsible
+    ON public.tender_qa_questions (tender_number, responsible_id);
+CREATE INDEX IF NOT EXISTS idx_tender_qa_questions_parent
+    ON public.tender_qa_questions (parent_question_id);
+
+-- tender_qa_question_versions
+ALTER TABLE public.tender_qa_question_versions ADD CONSTRAINT tender_qa_question_versions_pkey
+    PRIMARY KEY (id);
+ALTER TABLE public.tender_qa_question_versions ADD CONSTRAINT tender_qa_question_versions_question_id_fkey
+    FOREIGN KEY (question_id) REFERENCES public.tender_qa_questions(id) ON DELETE CASCADE;
+ALTER TABLE public.tender_qa_question_versions ADD CONSTRAINT tender_qa_question_versions_question_version_key
+    UNIQUE (question_id, version_no);
+ALTER TABLE public.tender_qa_question_versions ADD CONSTRAINT tender_qa_question_versions_text_check
+    CHECK (btrim(text) <> '');
+ALTER TABLE public.tender_qa_question_versions ADD CONSTRAINT tender_qa_question_versions_created_by_fkey
+    FOREIGN KEY (created_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+-- tender_qa_packages
+ALTER TABLE public.tender_qa_packages ADD CONSTRAINT tender_qa_packages_pkey
+    PRIMARY KEY (id);
+ALTER TABLE public.tender_qa_packages ADD CONSTRAINT tender_qa_packages_tender_number_check
+    CHECK (btrim(tender_number) <> '');
+ALTER TABLE public.tender_qa_packages ADD CONSTRAINT tender_qa_packages_tender_number_key
+    UNIQUE (tender_number, number);
+ALTER TABLE public.tender_qa_packages ADD CONSTRAINT tender_qa_packages_public_id_key
+    UNIQUE (public_id);
+ALTER TABLE public.tender_qa_packages ADD CONSTRAINT tender_qa_packages_tender_legacy_key_key
+    UNIQUE (tender_number, legacy_key);
+ALTER TABLE public.tender_qa_packages ADD CONSTRAINT tender_qa_packages_status_check
+    CHECK (status IN ('formed', 'sent', 'cancelled'));
+ALTER TABLE public.tender_qa_packages ADD CONSTRAINT tender_qa_packages_template_version_check
+    CHECK (template_version IN ('base-v1', 'legacy'));
+ALTER TABLE public.tender_qa_packages ADD CONSTRAINT tender_qa_packages_formed_by_fkey
+    FOREIGN KEY (formed_by) REFERENCES public.users(id) ON DELETE SET NULL;
+ALTER TABLE public.tender_qa_packages ADD CONSTRAINT tender_qa_packages_sent_by_fkey
+    FOREIGN KEY (sent_by) REFERENCES public.users(id) ON DELETE SET NULL;
+ALTER TABLE public.tender_qa_packages ADD CONSTRAINT tender_qa_packages_cancelled_by_fkey
+    FOREIGN KEY (cancelled_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+-- tender_qa_package_items
+ALTER TABLE public.tender_qa_package_items ADD CONSTRAINT tender_qa_package_items_pkey
+    PRIMARY KEY (id);
+ALTER TABLE public.tender_qa_package_items ADD CONSTRAINT tender_qa_package_items_package_id_fkey
+    FOREIGN KEY (package_id) REFERENCES public.tender_qa_packages(id) ON DELETE CASCADE;
+ALTER TABLE public.tender_qa_package_items ADD CONSTRAINT tender_qa_package_items_question_id_fkey
+    FOREIGN KEY (question_id) REFERENCES public.tender_qa_questions(id) ON DELETE CASCADE;
+ALTER TABLE public.tender_qa_package_items ADD CONSTRAINT tender_qa_package_items_question_version_id_fkey
+    FOREIGN KEY (question_version_id) REFERENCES public.tender_qa_question_versions(id) ON DELETE NO ACTION;
+ALTER TABLE public.tender_qa_package_items ADD CONSTRAINT tender_qa_package_items_package_form_no_key
+    UNIQUE (package_id, form_no);
+ALTER TABLE public.tender_qa_package_items ADD CONSTRAINT tender_qa_package_items_package_question_key
+    UNIQUE (package_id, question_id);
+ALTER TABLE public.tender_qa_package_items ADD CONSTRAINT tender_qa_package_items_external_id_key
+    UNIQUE (external_id);
+CREATE INDEX IF NOT EXISTS idx_tender_qa_package_items_question
+    ON public.tender_qa_package_items (question_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_tender_qa_package_items_live_version
+    ON public.tender_qa_package_items (question_version_id) WHERE active;
+
+-- tender_qa_answers
+ALTER TABLE public.tender_qa_answers ADD CONSTRAINT tender_qa_answers_pkey
+    PRIMARY KEY (id);
+ALTER TABLE public.tender_qa_answers ADD CONSTRAINT tender_qa_answers_tender_number_check
+    CHECK (btrim(tender_number) <> '');
+ALTER TABLE public.tender_qa_answers ADD CONSTRAINT tender_qa_answers_kind_check
+    CHECK (kind IN ('full', 'partial'));
+ALTER TABLE public.tender_qa_answers ADD CONSTRAINT tender_qa_answers_package_id_fkey
+    FOREIGN KEY (package_id) REFERENCES public.tender_qa_packages(id) ON DELETE SET NULL;
+ALTER TABLE public.tender_qa_answers ADD CONSTRAINT tender_qa_answers_confirmed_by_fkey
+    FOREIGN KEY (confirmed_by) REFERENCES public.users(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_tender_qa_answers_tender
+    ON public.tender_qa_answers (tender_number);
+
+-- tender_qa_sources
+ALTER TABLE public.tender_qa_sources ADD CONSTRAINT tender_qa_sources_pkey
+    PRIMARY KEY (id);
+ALTER TABLE public.tender_qa_sources ADD CONSTRAINT tender_qa_sources_tender_number_check
+    CHECK (btrim(tender_number) <> '');
+ALTER TABLE public.tender_qa_sources ADD CONSTRAINT tender_qa_sources_kind_check
+    CHECK (kind IN ('xlsx', 'email', 'legacy_qa', 'legacy_tz'));
+ALTER TABLE public.tender_qa_sources ADD CONSTRAINT tender_qa_sources_status_check
+    CHECK (status IN ('draft', 'confirmed'));
+ALTER TABLE public.tender_qa_sources ADD CONSTRAINT tender_qa_sources_package_id_fkey
+    FOREIGN KEY (package_id) REFERENCES public.tender_qa_packages(id) ON DELETE SET NULL;
+ALTER TABLE public.tender_qa_sources ADD CONSTRAINT tender_qa_sources_tender_kind_sha_key
+    UNIQUE (tender_number, kind, content_sha256);
+ALTER TABLE public.tender_qa_sources ADD CONSTRAINT tender_qa_sources_created_by_fkey
+    FOREIGN KEY (created_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+-- tender_qa_import_rows
+ALTER TABLE public.tender_qa_import_rows ADD CONSTRAINT tender_qa_import_rows_pkey
+    PRIMARY KEY (id);
+ALTER TABLE public.tender_qa_import_rows ADD CONSTRAINT tender_qa_import_rows_source_id_fkey
+    FOREIGN KEY (source_id) REFERENCES public.tender_qa_sources(id) ON DELETE CASCADE;
+ALTER TABLE public.tender_qa_import_rows ADD CONSTRAINT tender_qa_import_rows_source_locator_key
+    UNIQUE (source_id, locator);
+ALTER TABLE public.tender_qa_import_rows ADD CONSTRAINT tender_qa_import_rows_match_result_check
+    CHECK (match_result IN ('exact', 'review', 'duplicate', 'error', 'empty'));
+ALTER TABLE public.tender_qa_import_rows ADD CONSTRAINT tender_qa_import_rows_decision_check
+    CHECK (decision IN ('pending', 'deferred', 'skipped', 'confirmed'));
+ALTER TABLE public.tender_qa_import_rows ADD CONSTRAINT tender_qa_import_rows_answer_kind_check
+    CHECK (answer_kind IN ('full', 'partial'));
+ALTER TABLE public.tender_qa_import_rows ADD CONSTRAINT tender_qa_import_rows_package_id_fkey
+    FOREIGN KEY (package_id) REFERENCES public.tender_qa_packages(id) ON DELETE SET NULL;
+ALTER TABLE public.tender_qa_import_rows ADD CONSTRAINT tender_qa_import_rows_merge_into_answer_id_fkey
+    FOREIGN KEY (merge_into_answer_id) REFERENCES public.tender_qa_answers(id) ON DELETE SET NULL;
+ALTER TABLE public.tender_qa_import_rows ADD CONSTRAINT tender_qa_import_rows_confirmed_answer_id_fkey
+    FOREIGN KEY (confirmed_answer_id) REFERENCES public.tender_qa_answers(id) ON DELETE SET NULL;
+
+-- tender_qa_answer_questions
+ALTER TABLE public.tender_qa_answer_questions ADD CONSTRAINT tender_qa_answer_questions_pkey
+    PRIMARY KEY (answer_id, question_id);
+ALTER TABLE public.tender_qa_answer_questions ADD CONSTRAINT tender_qa_answer_questions_answer_id_fkey
+    FOREIGN KEY (answer_id) REFERENCES public.tender_qa_answers(id) ON DELETE CASCADE;
+ALTER TABLE public.tender_qa_answer_questions ADD CONSTRAINT tender_qa_answer_questions_question_id_fkey
+    FOREIGN KEY (question_id) REFERENCES public.tender_qa_questions(id) ON DELETE CASCADE;
+ALTER TABLE public.tender_qa_answer_questions ADD CONSTRAINT tender_qa_answer_questions_supersedes_answer_id_fkey
+    FOREIGN KEY (supersedes_answer_id) REFERENCES public.tender_qa_answers(id) ON DELETE SET NULL;
+ALTER TABLE public.tender_qa_answer_questions ADD CONSTRAINT tender_qa_answer_questions_question_version_key
+    UNIQUE (question_id, version_no);
+
+-- tender_qa_answer_sources
+ALTER TABLE public.tender_qa_answer_sources ADD CONSTRAINT tender_qa_answer_sources_pkey
+    PRIMARY KEY (id);
+ALTER TABLE public.tender_qa_answer_sources ADD CONSTRAINT tender_qa_answer_sources_answer_id_fkey
+    FOREIGN KEY (answer_id) REFERENCES public.tender_qa_answers(id) ON DELETE CASCADE;
+ALTER TABLE public.tender_qa_answer_sources ADD CONSTRAINT tender_qa_answer_sources_source_id_fkey
+    FOREIGN KEY (source_id) REFERENCES public.tender_qa_sources(id) ON DELETE CASCADE;
+ALTER TABLE public.tender_qa_answer_sources ADD CONSTRAINT tender_qa_answer_sources_answer_source_locator_key
+    UNIQUE (answer_id, source_id, locator);
+
+-- tender_qa_clarifications
+ALTER TABLE public.tender_qa_clarifications ADD CONSTRAINT tender_qa_clarifications_pkey
+    PRIMARY KEY (id);
+ALTER TABLE public.tender_qa_clarifications ADD CONSTRAINT tender_qa_clarifications_tender_number_check
+    CHECK (btrim(tender_number) <> '');
+ALTER TABLE public.tender_qa_clarifications ADD CONSTRAINT tender_qa_clarifications_tender_seq_key
+    UNIQUE (tender_number, seq);
+ALTER TABLE public.tender_qa_clarifications ADD CONSTRAINT tender_qa_clarifications_tender_legacy_key_key
+    UNIQUE (tender_number, legacy_key);
+ALTER TABLE public.tender_qa_clarifications ADD CONSTRAINT tender_qa_clarifications_kind_check
+    CHECK (kind IN ('tz_edit', 'calc_check'));
+ALTER TABLE public.tender_qa_clarifications ADD CONSTRAINT tender_qa_clarifications_exec_status_check
+    CHECK (exec_status IN ('open', 'in_progress', 'done', 'not_needed'));
+ALTER TABLE public.tender_qa_clarifications ADD CONSTRAINT tender_qa_clarifications_responsible_id_fkey
+    FOREIGN KEY (responsible_id) REFERENCES public.users(id) ON DELETE SET NULL;
+ALTER TABLE public.tender_qa_clarifications ADD CONSTRAINT tender_qa_clarifications_created_by_fkey
+    FOREIGN KEY (created_by) REFERENCES public.users(id) ON DELETE SET NULL;
+ALTER TABLE public.tender_qa_clarifications ADD CONSTRAINT tender_qa_clarifications_updated_by_fkey
+    FOREIGN KEY (updated_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+-- tender_qa_clarification_links
+ALTER TABLE public.tender_qa_clarification_links ADD CONSTRAINT tender_qa_clarification_links_pkey
+    PRIMARY KEY (id);
+ALTER TABLE public.tender_qa_clarification_links ADD CONSTRAINT tender_qa_clarification_links_clarification_id_fkey
+    FOREIGN KEY (clarification_id) REFERENCES public.tender_qa_clarifications(id) ON DELETE CASCADE;
+ALTER TABLE public.tender_qa_clarification_links ADD CONSTRAINT tender_qa_clarification_links_question_id_fkey
+    FOREIGN KEY (question_id) REFERENCES public.tender_qa_questions(id) ON DELETE CASCADE;
+ALTER TABLE public.tender_qa_clarification_links ADD CONSTRAINT tender_qa_clarification_links_answer_id_fkey
+    FOREIGN KEY (answer_id) REFERENCES public.tender_qa_answers(id) ON DELETE SET NULL;
+ALTER TABLE public.tender_qa_clarification_links ADD CONSTRAINT tender_qa_clarification_links_clarification_question_key
+    UNIQUE (clarification_id, question_id);
+CREATE INDEX IF NOT EXISTS idx_tender_qa_clarification_links_question
+    ON public.tender_qa_clarification_links (question_id);
+
+-- tender_qa_attachments
+ALTER TABLE public.tender_qa_attachments ADD CONSTRAINT tender_qa_attachments_pkey
+    PRIMARY KEY (id);
+ALTER TABLE public.tender_qa_attachments ADD CONSTRAINT tender_qa_attachments_tender_number_check
+    CHECK (btrim(tender_number) <> '');
+ALTER TABLE public.tender_qa_attachments ADD CONSTRAINT tender_qa_attachments_owner_type_check
+    CHECK (owner_type IN ('question', 'answer', 'clarification', 'import_row'));
+ALTER TABLE public.tender_qa_attachments ADD CONSTRAINT tender_qa_attachments_created_by_fkey
+    FOREIGN KEY (created_by) REFERENCES public.users(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_tender_qa_attachments_owner
+    ON public.tender_qa_attachments (owner_type, owner_id);
+CREATE INDEX IF NOT EXISTS idx_tender_qa_attachments_tender
+    ON public.tender_qa_attachments (tender_number);
+
+-- tender_qa_audit
+ALTER TABLE public.tender_qa_audit ADD CONSTRAINT tender_qa_audit_pkey
+    PRIMARY KEY (id);
+ALTER TABLE public.tender_qa_audit ADD CONSTRAINT tender_qa_audit_tender_number_check
+    CHECK (btrim(tender_number) <> '');
+ALTER TABLE public.tender_qa_audit ADD CONSTRAINT tender_qa_audit_user_id_fkey
+    FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_tender_qa_audit_entity
+    ON public.tender_qa_audit (tender_number, entity_type, entity_id, at DESC);
+
+
