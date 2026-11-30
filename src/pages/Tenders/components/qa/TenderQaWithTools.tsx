@@ -2,12 +2,10 @@ import { FC, ReactNode, useCallback, useMemo, useState } from 'react';
 import { ImportsView } from './ImportsView';
 import { PackagesView } from './PackagesView';
 import { QaToolbarActions } from './QaToolbarActions';
-import type { IQaExtraSegment, IQaSectionContext } from './qaSectionTypes';
+import type { IQaExtraSegment, IQaSectionContext, IQaTenderSourceProps } from './qaSectionTypes';
 import { TenderQaSection } from './TenderQaSection';
 
-interface ITenderQaWithToolsProps {
-  /** id строки «Перечня тендеров». */
-  registryId: string;
+interface ITenderQaWithToolsProps extends IQaTenderSourceProps {
   /**
    * ТОЧКА РАСШИРЕНИЯ «Перенос из таблицы»: следующий шаг передаёт сюда кнопку и её модалку
    * (рендерится в тулбаре координатора после «Загрузить ответы»; ctx.reloadQuestions и
@@ -20,7 +18,13 @@ interface ITenderQaWithToolsProps {
  * «Вопросы и уточнения» с инструментами координатора: пакеты для заказчика и загрузка ответов.
  * Хранит общее состояние (мастер, импорт, счётчик обновления списков) и собирает слоты TenderQaSection.
  */
-export const TenderQaWithTools: FC<ITenderQaWithToolsProps> = ({ registryId, renderLegacyAction }) => {
+export const TenderQaWithTools: FC<ITenderQaWithToolsProps> = ({
+  registryId,
+  tenderNumber,
+  tenderMeta,
+  initialSegment,
+  renderLegacyAction,
+}) => {
   const [refreshKey, setRefreshKey] = useState(0);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [importState, setImportState] = useState<{ open: boolean; sourceId: string | null }>({
@@ -73,6 +77,9 @@ export const TenderQaWithTools: FC<ITenderQaWithToolsProps> = ({ registryId, ren
   return (
     <TenderQaSection
       registryId={registryId}
+      tenderNumber={tenderNumber}
+      tenderMeta={tenderMeta}
+      initialSegment={initialSegment}
       renderToolbarActions={renderToolbarActions}
       extraSegments={extraSegments}
     />

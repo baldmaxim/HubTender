@@ -2,7 +2,7 @@ import { FC, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, App, Button, Result, Segmented, Spin } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { createQaQuestion } from '../../../../lib/api/tenderQa';
-import type { IQaClarification } from '../../../../lib/api/tenderQa.types';
+import type { IQaAnchor, IQaClarification } from '../../../../lib/api/tenderQa.types';
 import { ClarificationDrawer } from './ClarificationDrawer';
 import { ClarificationsView } from './ClarificationsView';
 import { useQaCssVars } from './hooks/useQaCssVars';
@@ -21,10 +21,31 @@ const SEGMENT_QUESTIONS = 'questions';
 const SEGMENT_CLARIFICATIONS = 'clarifications';
 
 /** Корень раздела «Вопросы и уточнения» в карточке тендера. */
-export const TenderQaSection: FC<ITenderQaSectionProps> = ({ registryId, renderToolbarActions, extraSegments }) => {
+export const TenderQaSection: FC<ITenderQaSectionProps> = ({
+  registryId,
+  tenderNumber: tenderNumberProp,
+  tenderMeta,
+  initialSegment,
+  renderToolbarActions,
+  extraSegments,
+}) => {
   const { message } = App.useApp();
   const cssVars = useQaCssVars();
-  const access = useTenderQaAnchor(registryId);
+  const directAnchor = useMemo<IQaAnchor | null>(
+    () =>
+      tenderNumberProp
+        ? {
+            tender_number: tenderNumberProp,
+            title: tenderMeta?.title ?? '',
+            client_name: tenderMeta?.clientName ?? '',
+            object_address: null,
+            has_calc_tender: tenderMeta ? tenderMeta.calcTenderId !== null : true,
+            calc_tender_id: tenderMeta?.calcTenderId ?? null,
+          }
+        : null,
+    [tenderNumberProp, tenderMeta],
+  );
+  const access = useTenderQaAnchor(registryId ?? null, directAnchor);
   const tenderNumber = access.anchor?.tender_number ?? null;
   const allowed = access.me?.is_participant === true ? tenderNumber : null;
 
@@ -32,7 +53,7 @@ export const TenderQaSection: FC<ITenderQaSectionProps> = ({ registryId, renderT
   const clarifications = useTenderQaClarifications(allowed);
   const users = useTenderQaUsers(allowed);
 
-  const [segment, setSegment] = useState<string>(SEGMENT_QUESTIONS);
+  const [segment, setSegment] = useState<string>(initialSegment ?? SEGMENT_QUESTIONS);
   const segmentsRef = useRef<HTMLDivElement>(null);
   const [openQuestionId, setOpenQuestionId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);

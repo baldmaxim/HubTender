@@ -3,7 +3,6 @@ import { Card, Select, Row, Col, Divider, Button, Space, Typography, Tag } from 
 import {
   LinkOutlined,
   FileTextOutlined,
-  QuestionCircleOutlined,
   FolderOutlined,
 } from '@ant-design/icons';
 import type { Tender } from '../../../lib/types';
@@ -12,6 +11,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { hasPageAccess } from '../../../lib/types/types';
 import { useHasAutopriceRuns } from '../hooks/useHasAutopriceRuns';
 import { AutopriceReviewButton } from './AutopriceReviewButton';
+import { PositionQaButtons } from './PositionQaButtons';
 import { HOUSING_CLASS_COLORS } from '../../../utils/housingClassColor';
 
 const { Text } = Typography;
@@ -278,28 +278,7 @@ const PositionToolbarInner: React.FC<PositionToolbarProps> = ({
                           БСМ
                         </Button>
                       )}
-                      {selectedTender.tz_link && (
-                        <Button
-                          icon={<FileTextOutlined />}
-                          href={selectedTender.tz_link}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          size="small"
-                        >
-                          Уточнение ТЗ
-                        </Button>
-                      )}
-                      {selectedTender.qa_form_link && (
-                        <Button
-                          icon={<QuestionCircleOutlined />}
-                          href={selectedTender.qa_form_link}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          size="small"
-                        >
-                          Вопросы
-                        </Button>
-                      )}
+                      <PositionQaButtons tender={selectedTender} />
                       {selectedTender.project_folder_link && (
                         <Button
                           icon={<FolderOutlined />}
