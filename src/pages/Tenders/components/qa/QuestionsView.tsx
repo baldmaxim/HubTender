@@ -6,7 +6,7 @@ import { useIsMobile } from '../../../../hooks/useIsMobile';
 import type { IQaErrorInfo, IQaQuestionItem } from '../../../../lib/api/tenderQa.types';
 import { QuestionCards } from './QuestionCards';
 import { QuestionFiltersBar } from './QuestionFiltersBar';
-import { questionRef } from './qaFormat';
+import { formatDate, questionRef } from './qaFormat';
 import {
   EMPTY_QUESTION_FILTERS,
   buildFilterOptions,
@@ -22,6 +22,16 @@ interface IQuestionsViewProps {
   error: IQaErrorInfo | null;
   onOpen: (id: string) => void;
 }
+
+/** Сравнение дат YYYY-MM-DD: пустые — в конец при сортировке по возрастанию. */
+const compareDates = (a: string | null, b: string | null): number => {
+  if (a === b) return 0;
+  if (a === null) return 1;
+  if (b === null) return -1;
+  return a < b ? -1 : 1;
+};
+
+const renderDate = (iso: string | null) => (iso ? formatDate(iso) : <span className={styles.muted}>—</span>);
 
 const columns: ColumnsType<IQaQuestionItem> = [
   {
@@ -46,6 +56,13 @@ const columns: ColumnsType<IQaQuestionItem> = [
     ),
   },
   {
+    title: 'Отправлен',
+    dataIndex: 'sent_date',
+    width: 110,
+    sorter: (a, b) => compareDates(a.sent_date, b.sent_date),
+    render: renderDate,
+  },
+  {
     title: 'Раздел, шифр, лист',
     width: 170,
     render: (_: unknown, q) => <span className={styles.clamp2}>{questionRef(q) || '—'}</span>,
@@ -61,6 +78,13 @@ const columns: ColumnsType<IQaQuestionItem> = [
     dataIndex: 'responsible_name',
     width: 150,
     render: (name: string | null) => name ?? <span className={styles.muted}>—</span>,
+  },
+  {
+    title: 'Ответ получен',
+    dataIndex: 'answer_date',
+    width: 110,
+    sorter: (a, b) => compareDates(a.answer_date, b.answer_date),
+    render: renderDate,
   },
   {
     title: 'Последний ответ',

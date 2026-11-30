@@ -103,6 +103,9 @@ export interface IQaLastAnswer {
   text: string;
   kind: string;
   version_no: number;
+  /** YYYY-MM-DD */
+  answer_date: string | null;
+  received_at: string | null;
   confirmed_at: string;
 }
 
@@ -111,6 +114,8 @@ export interface IQaPackageRef {
   number: number;
   status: string;
   form_no: number;
+  /** YYYY-MM-DD */
+  sent_date: string | null;
 }
 
 /** Строка списка; тот же вид у ответов create/patch/actions/versions/decision и у `current` при QA_CONFLICT. */
@@ -118,6 +123,10 @@ export interface IQaQuestionItem extends IQaQuestion {
   last_answer: IQaLastAnswer | null;
   packages: IQaPackageRef[];
   attachments_count: number;
+  /** Самая ранняя дата отправки пакета со статусом sent, YYYY-MM-DD. */
+  sent_date: string | null;
+  /** Дата последнего ответа (answer_date, иначе дата подтверждения), YYYY-MM-DD. */
+  answer_date: string | null;
 }
 
 export interface IQaQuestionVersion {
@@ -223,6 +232,8 @@ export interface IQaAuditEntry {
 /** Карточка: поля вопроса и last_answer/attachments_count те же, что в списке; packages — подробные. */
 export interface IQaQuestionCard extends IQaQuestion {
   last_answer: IQaLastAnswer | null;
+  sent_date: string | null;
+  answer_date: string | null;
   attachments_count: number;
   versions: IQaQuestionVersion[];
   answers: IQaAnswer[];

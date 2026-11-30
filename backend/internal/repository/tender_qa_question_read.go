@@ -136,7 +136,9 @@ func enrichQAItems(ctx context.Context, q Querier, items []QAQuestionItem) error
 	}
 
 	rows, err := q.Query(ctx, `
-		SELECT DISTINCT ON (aq.question_id) aq.question_id::text, a.id::text, a.text, a.kind, aq.version_no, a.confirmed_at
+		SELECT DISTINCT ON (aq.question_id) aq.question_id::text, a.id::text, a.text, a.kind, aq.version_no,
+		       to_char(a.answer_date, 'YYYY-MM-DD'), a.received_at, a.confirmed_at,
+		       to_char(a.confirmed_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD')
 		FROM public.tender_qa_answer_questions aq
 		JOIN public.tender_qa_answers a ON a.id = aq.answer_id
 		WHERE aq.question_id = ANY($1::uuid[])
@@ -147,11 +149,19 @@ func enrichQAItems(ctx context.Context, q Querier, items []QAQuestionItem) error
 	for rows.Next() {
 		var qid string
 		var la QALastAnswer
-		if err := rows.Scan(&qid, &la.ID, &la.Text, &la.Kind, &la.VersionNo, &la.ConfirmedAt); err != nil {
+		var confirmedDate string
+		if err := rows.Scan(&qid, &la.ID, &la.Text, &la.Kind, &la.VersionNo, &la.AnswerDate, &la.ReceivedAt,
+			&la.ConfirmedAt, &confirmedDate); err != nil {
 			rows.Close()
 			return fmt.Errorf("tenderQA.enrich answers scan: %w", err)
 		}
-		items[idx[qid]].LastAnswer = &la
+		it := &items[idx[qid]]
+		it.LastAnswer = &la
+		if la.AnswerDate != nil {
+			it.AnswerDate = la.AnswerDate
+		} else {
+			it.AnswerDate = &confirmedDate
+		}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
@@ -159,7 +169,8 @@ func enrichQAItems(ctx context.Context, q Querier, items []QAQuestionItem) error
 	}
 
 	rows, err = q.Query(ctx, `
-		SELECT i.question_id::text, p.id::text, p.number, p.status, i.form_no
+		SELECT i.question_id::text, p.id::text, p.number, p.status, i.form_no,
+		       COALESCE(to_char(p.sent_date, 'YYYY-MM-DD'), to_char(p.sent_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD'))
 		FROM public.tender_qa_package_items i
 		JOIN public.tender_qa_packages p ON p.id = i.package_id
 		WHERE i.question_id = ANY($1::uuid[])
@@ -170,12 +181,16 @@ func enrichQAItems(ctx context.Context, q Querier, items []QAQuestionItem) error
 	for rows.Next() {
 		var qid string
 		var ref QAPackageRef
-		if err := rows.Scan(&qid, &ref.ID, &ref.Number, &ref.Status, &ref.FormNo); err != nil {
+		if err := rows.Scan(&qid, &ref.ID, &ref.Number, &ref.Status, &ref.FormNo, &ref.SentDate); err != nil {
 			rows.Close()
 			return fmt.Errorf("tenderQA.enrich packages scan: %w", err)
 		}
 		it := &items[idx[qid]]
 		it.Packages = append(it.Packages, ref)
+		if ref.Status == "sent" && ref.SentDate != nil && (it.SentDate == nil || *ref.SentDate < *it.SentDate) {
+			d := *ref.SentDate
+			it.SentDate = &d
+		}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {

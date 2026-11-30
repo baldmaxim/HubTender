@@ -83,6 +83,23 @@ func TestTenderQAIntegration_ImportEmailClarificationAndTwoSources(t *testing.T)
 		card.Answers[1].Sources[0].Kind != "email" || card.Answers[1].Sources[0].Fragment == nil {
 		t.Fatalf("даты/источник: %+v", card.Answers[1])
 	}
+	// Даты в карточке и в строке списка: отправка пакета и дата последнего ответа.
+	if card.SentDate == nil || *card.SentDate != "2026-11-20" || card.AnswerDate == nil || *card.AnswerDate != "2026-11-25" ||
+		card.LastAnswer.AnswerDate == nil || *card.LastAnswer.AnswerDate != "2026-11-25" || card.LastAnswer.ReceivedAt == nil ||
+		len(card.Packages) != 1 || card.Packages[0].SentDate == nil || *card.Packages[0].SentDate != "2026-11-20" {
+		t.Fatalf("даты карточки: sent=%v answer=%v last=%+v", card.SentDate, card.AnswerDate, card.LastAnswer)
+	}
+	var listed *repository.QAQuestionItem
+	for _, it := range f.listQuestions(f.coord, f.number) {
+		if it.ID == q.ID {
+			it := it
+			listed = &it
+		}
+	}
+	if listed == nil || listed.SentDate == nil || *listed.SentDate != "2026-11-20" || listed.AnswerDate == nil || *listed.AnswerDate != "2026-11-25" ||
+		len(listed.Packages) != 1 || listed.Packages[0].SentDate == nil || *listed.Packages[0].SentDate != "2026-11-20" {
+		t.Fatalf("даты в списке: %+v", listed)
+	}
 
 	// Та же формулировка пришла в таблице Excel: результат duplicate, после привязки — один ответ с двумя источниками.
 	form := f.packageFile(f.coord, f.number, pkg.ID).Body.Bytes()

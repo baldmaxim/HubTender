@@ -107,19 +107,22 @@ type QAQuestion struct {
 
 // QALastAnswer — последний подтверждённый ответ по вопросу.
 type QALastAnswer struct {
-	ID          string    `json:"id"`
-	Text        string    `json:"text"`
-	Kind        string    `json:"kind"`
-	VersionNo   int       `json:"version_no"`
-	ConfirmedAt time.Time `json:"confirmed_at"`
+	ID          string     `json:"id"`
+	Text        string     `json:"text"`
+	Kind        string     `json:"kind"`
+	VersionNo   int        `json:"version_no"`
+	AnswerDate  *string    `json:"answer_date"`
+	ReceivedAt  *time.Time `json:"received_at"`
+	ConfirmedAt time.Time  `json:"confirmed_at"`
 }
 
 // QAPackageRef — краткая ссылка вопроса на пакет.
 type QAPackageRef struct {
-	ID     string `json:"id"`
-	Number int    `json:"number"`
-	Status string `json:"status"`
-	FormNo int    `json:"form_no"`
+	ID       string  `json:"id"`
+	Number   int     `json:"number"`
+	Status   string  `json:"status"`
+	FormNo   int     `json:"form_no"`
+	SentDate *string `json:"sent_date"`
 }
 
 // QAQuestionItem — строка списка вопросов (и ответ создания/правки/действий).
@@ -128,6 +131,10 @@ type QAQuestionItem struct {
 	LastAnswer       *QALastAnswer  `json:"last_answer"`
 	Packages         []QAPackageRef `json:"packages"`
 	AttachmentsCount int            `json:"attachments_count"`
+	// SentDate — самая ранняя дата отправки среди пакетов со статусом sent (YYYY-MM-DD).
+	SentDate *string `json:"sent_date"`
+	// AnswerDate — дата последнего ответа: answer_date, иначе дата подтверждения (МСК).
+	AnswerDate *string `json:"answer_date"`
 }
 
 // QAQuestionVersion — версия текста вопроса.
@@ -226,6 +233,8 @@ type QAAuditEntry struct {
 type QAQuestionCard struct {
 	QAQuestion
 	LastAnswer       *QALastAnswer             `json:"last_answer"`
+	SentDate         *string                   `json:"sent_date"`
+	AnswerDate       *string                   `json:"answer_date"`
 	AttachmentsCount int                       `json:"attachments_count"`
 	Versions         []QAQuestionVersion       `json:"versions"`
 	Answers          []QAAnswer                `json:"answers"`

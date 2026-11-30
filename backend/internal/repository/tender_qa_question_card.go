@@ -16,6 +16,8 @@ func (r *TenderQARepo) GetQuestionCard(ctx context.Context, tenderNumber, questi
 	card := &QAQuestionCard{
 		QAQuestion:       item.QAQuestion,
 		LastAnswer:       item.LastAnswer,
+		SentDate:         item.SentDate,
+		AnswerDate:       item.AnswerDate,
 		AttachmentsCount: item.AttachmentsCount,
 		Versions:         []QAQuestionVersion{},
 		Answers:          []QAAnswer{},

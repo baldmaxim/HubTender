@@ -2,7 +2,7 @@ import { FC, useState } from 'react';
 import { Button, Empty, Tag } from 'antd';
 import { CheckOutlined } from '@ant-design/icons';
 import type { IQaQuestionItem } from '../../../../lib/api/tenderQa.types';
-import { questionRef } from './qaFormat';
+import { formatDate, questionRef } from './qaFormat';
 import { QUESTION_STATUS_META } from './statusMeta';
 import styles from './qa.module.css';
 
@@ -38,6 +38,9 @@ export const QuestionCards: FC<IQuestionCardsProps> = ({ items, onOpen }) => {
             {ref ? <span className={styles.muted}>{ref}</span> : null}
             <span className={styles.clamp3}>{q.text}</span>
             {q.responsible_name ? <span className={styles.muted}>Ответственный: {q.responsible_name}</span> : null}
+            <span className={styles.muted}>
+              Отправлен: {q.sent_date ? formatDate(q.sent_date) : '—'} · Ответ: {q.answer_date ? formatDate(q.answer_date) : '—'}
+            </span>
             {q.last_answer ? <span className={styles.clamp2}>Ответ: {q.last_answer.text}</span> : null}
             {q.packages.length ? (
               <span className={styles.muted}>Пакет: {q.packages.map((p) => `№ ${p.number}`).join(', ')}</span>
