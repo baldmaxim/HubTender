@@ -163,6 +163,8 @@ func renderObjectPhotoErr(w http.ResponseWriter, err error) bool {
 		apierr.NotFound("construction object photo not found").Render(w)
 	case errors.Is(err, repository.ErrConstructionObjectPhotoLimit):
 		apierr.BadRequest("у объекта не может быть больше " + strconv.Itoa(repository.MaxConstructionObjectPhotos) + " фото").Render(w)
+	case isStorageErr(err):
+		storageProblem(err, "construction object photo").Render(w)
 	default:
 		return false
 	}
@@ -296,14 +298,22 @@ func (h *ConstructionObjectPhotosHandler) Image(w http.ResponseWriter, r *http.R
 }
 
 func (h *ConstructionObjectPhotosHandler) writeImage(w http.ResponseWriter, r *http.Request, img *repository.ConstructionObjectPhotoImage, etag string) {
-	w.Header().Set("ETag", etag)
-	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
 	if r.Header.Get("If-None-Match") == etag {
+		w.Header().Set("ETag", etag)
+		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
+	body, err := openFileBody(r, img.Data, img.Open)
+	if err != nil {
+		if renderObjectPhotoErr(w, err) {
+			return
+		}
+		apierr.InternalFromErr(w, r, err, "failed to read construction object photo")
+		return
+	}
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
 	w.Header().Set("Content-Type", img.Mime)
-	w.Header().Set("Content-Length", strconv.Itoa(len(img.Data)))
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(img.Data)
+	body.send(w)
 }

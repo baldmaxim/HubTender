@@ -81,19 +81,25 @@ func (h *TenderQAHandler) DownloadAttachment(w http.ResponseWriter, r *http.Requ
 		disposition = "inline"
 	}
 	etag := `"` + f.SHA256 + `"`
+	if r.Header.Get("If-None-Match") == etag {
+		w.Header().Set("ETag", etag)
+		w.Header().Set("Cache-Control", "private, no-cache")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	body, err := openFileBody(r, f.Content, f.Open)
+	if err != nil {
+		qaFail(w, r, err, "failed to read QA attachment")
+		return
+	}
 	w.Header().Set("ETag", etag)
 	w.Header().Set("Cache-Control", "private, no-cache")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
-	if r.Header.Get("If-None-Match") == etag {
-		w.WriteHeader(http.StatusNotModified)
-		return
-	}
 	w.Header().Set("Content-Type", contentType)
-	w.Header().Set("Content-Length", strconv.Itoa(len(f.Content)))
 	w.Header().Set("Content-Disposition", contentDispositionHeader(disposition, f.FileName))
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(f.Content)
+	body.send(w)
 }
 
 // DeleteAttachment handles DELETE /api/v1/tender-qa/{number}/attachments/{aid}.

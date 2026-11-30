@@ -122,4 +122,6 @@ type QAPackageDownload struct {
 	Name    string
 	SHA256  string
 	Content []byte
+	// Open — ленивое открытие тела из S3 (Content тогда пуст).
+	Open FileOpener
 }

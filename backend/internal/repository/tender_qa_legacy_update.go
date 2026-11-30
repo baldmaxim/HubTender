@@ -9,6 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/su10/hubtender/backend/internal/storage"
+
 	"github.com/su10/hubtender/backend/internal/tenderqa/qamatch"
 	"github.com/su10/hubtender/backend/internal/tenderqa/qaxlsx"
 )
@@ -116,10 +118,10 @@ func (g *legacyRun) updateAnswer(q *qaxlsx.LegacyQuestion, qid string) (string, 
 
 // addImages сохраняет картинки листа вложениями владельца; одинаковые по sha256 не дублируются.
 func (g *legacyRun) addImages(ownerType, ownerID, sheet string, imgs []qaxlsx.RowImage, external bool) (int, error) {
-	return legacyAddImages(g.ctx, g.tx, g.tn, g.userID, ownerType, ownerID, sheet, imgs, external)
+	return legacyAddImages(g.ctx, g.tx, qaFilesFor(g.tx), g.tn, g.userID, ownerType, ownerID, sheet, imgs, external)
 }
 
-func legacyAddImages(ctx context.Context, q Querier, tn, userID, ownerType, ownerID, sheet string, imgs []qaxlsx.RowImage, external bool) (int, error) {
+func legacyAddImages(ctx context.Context, q Querier, ft *qaFileTx, tn, userID, ownerType, ownerID, sheet string, imgs []qaxlsx.RowImage, external bool) (int, error) {
 	if ownerID == "" {
 		return 0, nil
 	}
@@ -135,11 +137,16 @@ func legacyAddImages(ctx context.Context, q Querier, tn, userID, ownerType, owne
 		if exists {
 			continue
 		}
+		mime := qaxlsx.MimeByExt(img.Ext)
+		content, key, err := ft.store(ctx, storage.AreaQAAttachments, tn, img.Name, mime, img.Data)
+		if err != nil {
+			return added, err
+		}
 		if _, err := q.Exec(ctx, `
 			INSERT INTO public.tender_qa_attachments
-				(tender_number, owner_type, owner_id, file_name, mime, size_bytes, sha256, content, is_external, origin, created_by)
-			VALUES ($1, $2, $3::uuid, $4, $5, $6, $7, $8, $9, $10, NULLIF($11, '')::uuid)`,
-			tn, ownerType, ownerID, img.Name, qaxlsx.MimeByExt(img.Ext), len(img.Data), sha, img.Data, external,
+				(tender_number, owner_type, owner_id, file_name, mime, size_bytes, sha256, content, storage_key, is_external, origin, created_by)
+			VALUES ($1, $2, $3::uuid, $4, $5, $6, $7, $8, $9, $10, $11, NULLIF($12, '')::uuid)`,
+			tn, ownerType, ownerID, img.Name, mime, len(img.Data), sha, content, key, external,
 			"xlsx:"+sheet+"!"+img.Cell, userID); err != nil {
 			return added, fmt.Errorf("tenderQA.ApplyLegacy image insert: %w", err)
 		}

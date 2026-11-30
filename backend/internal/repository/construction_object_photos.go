@@ -8,6 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/su10/hubtender/backend/internal/storage"
 )
 
 // MaxConstructionObjectPhotos — предел числа фото на один объект.
@@ -22,8 +24,12 @@ var (
 
 // ConstructionObjectPhotosRepo — фото объектов (public.construction_object_photos).
 type ConstructionObjectPhotosRepo struct {
-	pool *pgxpool.Pool
+	pool  *pgxpool.Pool
+	files *storage.Storage // nil — S3 выключен, файлы в bytea
 }
+
+// SetFileStore подключает S3 (nil — выключить).
+func (r *ConstructionObjectPhotosRepo) SetFileStore(files *storage.Storage) { r.files = files }
 
 // NewConstructionObjectPhotosRepo creates a ConstructionObjectPhotosRepo.
 func NewConstructionObjectPhotosRepo(pool *pgxpool.Pool) *ConstructionObjectPhotosRepo {
@@ -57,6 +63,8 @@ type ConstructionObjectPhotoInput struct {
 type ConstructionObjectPhotoImage struct {
 	Mime string
 	Data []byte
+	// Open — ленивое открытие тела из S3 (Data тогда пуст).
+	Open FileOpener
 }
 
 const constructionObjectPhotoCols = `id::text, object_id::text, caption, width, height, size_bytes, sort_order, created_at`
@@ -136,13 +144,40 @@ func (r *ConstructionObjectPhotosRepo) Create(ctx context.Context, objectID stri
 		return nil, ErrConstructionObjectPhotoLimit
 	}
 
+	content, thumb := in.Content, in.Thumb
+	var key, thumbKey *string
+	committed := false
+	defer func() {
+		if committed {
+			return
+		}
+		if key != nil {
+			r.files.DeleteQuiet(*key)
+		}
+		if thumbKey != nil {
+			r.files.DeleteQuiet(*thumbKey)
+		}
+	}()
+	if r.files.Enabled() {
+		k, err := r.files.PutBytes(ctx, storage.AreaObjectPhotos, objectID, "", in.Mime, in.Content)
+		if err != nil {
+			return nil, fmt.Errorf("constructionObjectPhotosRepo.Create storage: %w", err)
+		}
+		key, content = &k, nil
+		tk, err := r.files.PutBytes(ctx, storage.AreaObjectPhotoThumbs, objectID, "", in.ThumbMime, in.Thumb)
+		if err != nil {
+			return nil, fmt.Errorf("constructionObjectPhotosRepo.Create storage thumb: %w", err)
+		}
+		thumbKey, thumb = &tk, nil
+	}
+
 	m, err := scanConstructionObjectPhoto(tx.QueryRow(ctx, `
 		INSERT INTO public.construction_object_photos (
-			object_id, mime, content, thumb_mime, thumb, width, height, size_bytes,
+			object_id, mime, content, storage_key, thumb_mime, thumb, thumb_storage_key, width, height, size_bytes,
 			caption, sort_order, created_by
-		) VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::uuid)
+		) VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::uuid)
 		RETURNING `+constructionObjectPhotoCols,
-		objectID, in.Mime, in.Content, in.ThumbMime, in.Thumb, in.Width, in.Height, len(in.Content),
+		objectID, in.Mime, content, key, in.ThumbMime, thumb, thumbKey, in.Width, in.Height, len(in.Content),
 		in.Caption, maxOrder+1, createdBy,
 	))
 	if err != nil {
@@ -151,6 +186,7 @@ func (r *ConstructionObjectPhotosRepo) Create(ctx context.Context, objectID stri
 	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("constructionObjectPhotosRepo.Create commit: %w", err)
 	}
+	committed = true
 	return m, nil
 }
 
@@ -171,28 +207,38 @@ func (r *ConstructionObjectPhotosRepo) UpdateCaption(ctx context.Context, photoI
 
 // Delete удаляет фото; нет строки — ErrConstructionObjectPhotoNotFound.
 func (r *ConstructionObjectPhotosRepo) Delete(ctx context.Context, photoID string) error {
-	tag, err := r.pool.Exec(ctx, `DELETE FROM public.construction_object_photos WHERE id = $1::uuid`, photoID)
+	var key, thumbKey *string
+	err := r.pool.QueryRow(ctx,
+		`DELETE FROM public.construction_object_photos WHERE id = $1::uuid RETURNING storage_key, thumb_storage_key`, photoID,
+	).Scan(&key, &thumbKey)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrConstructionObjectPhotoNotFound
+	}
 	if err != nil {
 		return fmt.Errorf("constructionObjectPhotosRepo.Delete: %w", err)
 	}
-	if tag.RowsAffected() == 0 {
-		return ErrConstructionObjectPhotoNotFound
+	for _, k := range []*string{key, thumbKey} {
+		if k != nil {
+			r.files.DeleteQuiet(*k)
+		}
 	}
 	return nil
 }
 
 // Image читает байты полного изображения или миниатюры (thumb=true).
 func (r *ConstructionObjectPhotosRepo) Image(ctx context.Context, photoID string, thumb bool) (*ConstructionObjectPhotoImage, error) {
-	query := `SELECT mime, content FROM public.construction_object_photos WHERE id = $1::uuid`
+	query := `SELECT mime, content, storage_key FROM public.construction_object_photos WHERE id = $1::uuid`
 	if thumb {
-		query = `SELECT thumb_mime, thumb FROM public.construction_object_photos WHERE id = $1::uuid`
+		query = `SELECT thumb_mime, thumb, thumb_storage_key FROM public.construction_object_photos WHERE id = $1::uuid`
 	}
 	var img ConstructionObjectPhotoImage
-	if err := r.pool.QueryRow(ctx, query, photoID).Scan(&img.Mime, &img.Data); err != nil {
+	var key *string
+	if err := r.pool.QueryRow(ctx, query, photoID).Scan(&img.Mime, &img.Data, &key); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrConstructionObjectPhotoNotFound
 		}
 		return nil, fmt.Errorf("constructionObjectPhotosRepo.Image: %w", err)
 	}
+	img.Open = openerFor(r.files, key)
 	return &img, nil
 }

@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/su10/hubtender/backend/internal/storage"
 )
 
 // Запись источников и строк предпросмотра (docs/TENDER_QA.md §3, §5, §6).
@@ -18,20 +20,31 @@ func (r *TenderQARepo) CreateSource(ctx context.Context, tenderNumber, userID st
 	var id string
 	duplicate := false
 	err := r.withQATx(ctx, userID, func(tx pgx.Tx) error {
+		ft := qaFilesFor(tx)
+		content, key := in.FileContent, (*string)(nil)
+		if len(in.FileContent) > 0 {
+			var perr error
+			if content, key, perr = ft.store(ctx, storage.AreaQASources, tenderNumber, in.FileName, qaXlsxMime, in.FileContent); perr != nil {
+				return perr
+			}
+		}
 		err := tx.QueryRow(ctx, `
 			INSERT INTO public.tender_qa_sources
-				(tender_number, kind, content_sha256, file_content, file_name, file_sha256,
+				(tender_number, kind, content_sha256, file_content, storage_key, file_name, file_sha256,
 				 email_from, email_subject, email_date, received_at, email_message_id, email_link, email_text, created_by)
-			VALUES ($1, $2, $3, $4, NULLIF($5, ''), CASE WHEN $2 = 'xlsx' THEN $3 END,
+			VALUES ($1, $2, $3, $4, $14, NULLIF($5, ''), CASE WHEN $2 = 'xlsx' THEN $3 END,
 			        NULLIF($6, ''), NULLIF($7, ''), $8, COALESCE($9, now()), NULLIF($10, ''), NULLIF($11, ''), NULLIF($12, ''),
 			        NULLIF($13, '')::uuid)
 			ON CONFLICT (tender_number, kind, content_sha256) DO NOTHING
 			RETURNING id::text`,
-			tenderNumber, in.Kind, in.ContentSHA256, in.FileContent, in.FileName,
+			tenderNumber, in.Kind, in.ContentSHA256, content, in.FileName,
 			in.EmailFrom, in.EmailSubject, in.EmailDate, in.ReceivedAt, in.EmailMessageID, in.EmailLink, in.EmailText,
-			userID).Scan(&id)
+			userID, key).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			duplicate = true
+			if key != nil {
+				ft.discard(*key) // повтор файла: строка уже есть, новый объект не нужен
+			}
 			if err := tx.QueryRow(ctx, `SELECT id::text FROM public.tender_qa_sources
 				WHERE tender_number = $1 AND kind = $2 AND content_sha256 = $3`,
 				tenderNumber, in.Kind, in.ContentSHA256).Scan(&id); err != nil {
@@ -111,10 +124,11 @@ func (r *TenderQARepo) ReplaceImportRows(ctx context.Context, tenderNumber, user
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `
+		if err := qaDeleteAttachmentRows(ctx, tx, `
 			DELETE FROM public.tender_qa_attachments
 			WHERE tender_number = $1 AND owner_type = 'import_row' AND owner_id IN (
-			    SELECT id FROM public.tender_qa_import_rows WHERE source_id = $2::uuid AND decision = 'pending')`,
+			    SELECT id FROM public.tender_qa_import_rows WHERE source_id = $2::uuid AND decision = 'pending')
+			RETURNING storage_key`,
 			tenderNumber, sourceID); err != nil {
 			return fmt.Errorf("tenderQA.ReplaceImportRows images: %w", err)
 		}
@@ -178,11 +192,15 @@ func insertImportRow(ctx context.Context, tx pgx.Tx, tenderNumber, userID, sourc
 		return false, fmt.Errorf("tenderQA.insertImportRow: %w", err)
 	}
 	for _, img := range d.Images {
+		content, key, err := qaFilesFor(tx).store(ctx, storage.AreaQAAttachments, tenderNumber, img.FileName, img.Mime, img.Content)
+		if err != nil {
+			return false, err
+		}
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO public.tender_qa_attachments
-				(tender_number, owner_type, owner_id, file_name, mime, size_bytes, sha256, content, is_external, origin, created_by)
-			VALUES ($1, 'import_row', $2::uuid, $3, $4, $5, $6, $7, false, $8, NULLIF($9, '')::uuid)`,
-			tenderNumber, id, img.FileName, img.Mime, len(img.Content), img.SHA256, img.Content, img.Origin, userID); err != nil {
+				(tender_number, owner_type, owner_id, file_name, mime, size_bytes, sha256, content, storage_key, is_external, origin, created_by)
+			VALUES ($1, 'import_row', $2::uuid, $3, $4, $5, $6, $7, $8, false, $9, NULLIF($10, '')::uuid)`,
+			tenderNumber, id, img.FileName, img.Mime, len(img.Content), img.SHA256, content, key, img.Origin, userID); err != nil {
 			return false, fmt.Errorf("tenderQA.insertImportRow image: %w", err)
 		}
 	}

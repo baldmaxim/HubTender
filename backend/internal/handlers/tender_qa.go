@@ -7,6 +7,7 @@ import (
 	"net/url"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/rs/zerolog/log"
 
 	"github.com/su10/hubtender/backend/internal/middleware"
 	"github.com/su10/hubtender/backend/internal/repository"
@@ -54,8 +55,16 @@ func qaFail(w http.ResponseWriter, r *http.Request, err error, detail string) {
 		apierr.TenderQA(qaStatus(qe.Code), qe.Code, qe.Message, qe.Current).Render(w)
 		return
 	}
+	if isStorageErr(err) {
+		log.Error().Err(err).Str("op", detail).Msg("file storage failure")
+		apierr.TenderQA(http.StatusBadGateway, qaCodeStorageUnavailable, storageUnavailableMsg, nil).Render(w)
+		return
+	}
 	apierr.InternalFromErr(w, r, err, detail)
 }
+
+// qaCodeStorageUnavailable — код ошибки сбоя файлового хранилища (S3).
+const qaCodeStorageUnavailable = "STORAGE_UNAVAILABLE"
 
 // qaJSON пишет {data: v} без кэширования.
 func qaJSON(w http.ResponseWriter, r *http.Request, status int, v any) {

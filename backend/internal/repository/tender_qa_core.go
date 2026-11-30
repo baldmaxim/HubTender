@@ -10,14 +10,20 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/su10/hubtender/backend/internal/storage"
 )
 
 // TenderQARepo — «Вопросы и уточнения» по тендеру (public.tender_qa_*).
 // Все методы принимают btrim-номер тендера (tender_number, без версии): его
 // допустимость проверяет слой services через ResolveTenderNumber.
 type TenderQARepo struct {
-	pool *pgxpool.Pool
+	pool  *pgxpool.Pool
+	files *storage.Storage // nil — S3 выключен, файлы в bytea
 }
+
+// SetFileStore подключает S3 (nil — выключить).
+func (r *TenderQARepo) SetFileStore(files *storage.Storage) { r.files = files }
 
 // NewTenderQARepo creates a TenderQARepo.
 func NewTenderQARepo(pool *pgxpool.Pool) *TenderQARepo {
@@ -84,15 +90,21 @@ func (r *TenderQARepo) withQATx(ctx context.Context, userID string, fn func(tx p
 		return fmt.Errorf("tenderQA begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	ft := &qaFileTx{files: r.files}
+	qaFileTxs.Store(tx, ft)
+	defer qaFileTxs.Delete(tx)
 	if err := setAuditUser(ctx, tx, userID); err != nil {
 		return err
 	}
 	if err := fn(tx); err != nil {
+		ft.onRollback()
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
+		ft.onRollback()
 		return fmt.Errorf("tenderQA commit: %w", err)
 	}
+	ft.onCommit()
 	return nil
 }
 

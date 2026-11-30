@@ -124,7 +124,7 @@ func TestTenderQALegacy_ApplyScenario(t *testing.T) {
 		len(r1.SkippedSheets) != 0 {
 		t.Fatalf("apply 1: %+v", r1)
 	}
-	if got := f.str(`SELECT kind || '/' || status || '/' || (file_content IS NOT NULL)::text FROM public.tender_qa_sources WHERE tender_number = $1`, n); got != "legacy_qa/confirmed/true" {
+	if got := f.str(`SELECT kind || '/' || status || '/' || (file_content IS NOT NULL OR storage_key IS NOT NULL)::text FROM public.tender_qa_sources WHERE tender_number = $1`, n); got != "legacy_qa/confirmed/true" {
 		t.Errorf("источник: %s", got)
 	}
 	if got := f.str(`SELECT file_sha256 FROM public.tender_qa_sources WHERE tender_number = $1`, n); got != qaSHAHex(file) {

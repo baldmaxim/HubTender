@@ -265,6 +265,8 @@ type QAAttachmentFile struct {
 	QAAttachmentMeta
 	SHA256  string `json:"-"`
 	Content []byte `json:"-"`
+	// Open — ленивое открытие тела из S3 (Content тогда пуст).
+	Open FileOpener `json:"-"`
 }
 
 // QAClarificationLink — связь уточнения с вопросом.

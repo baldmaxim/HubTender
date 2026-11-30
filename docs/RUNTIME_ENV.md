@@ -60,6 +60,29 @@ Production env-файл живёт на prod-сервере: `/srv/sites/tender.
 | `VERIFICATION_AUTO_RUN_ENABLED` | `false` — выключить фоновый прогон проверки данных после пересчёта | unset (включено) |
 | `VERIFICATION_RETENTION_ENABLED` | `false` — не чистить прогоны проверки старше 30 дней | unset (включено) |
 
+### Файловое хранилище S3 (Yandex Object Storage)
+
+Файлы портала (вложения/пакеты/источники «Вопросов и уточнений», документы и фото
+«Объектов») лежат либо в `bytea` (как раньше), либо в S3 (`storage_key` в строке).
+Без `S3_BUCKET` и ключей S3 **выключен**, всё работает через БД — деплой без ключей
+безопасен. Выдача файлов идёт через бэкенд (права проверяются как раньше, presigned URL
+нет). Сбой S3 при загрузке — 502 «Файловое хранилище временно недоступно», в БД молча
+не пишется. Миграция: `db/yandex/incremental/2026_12_file_storage_s3.sql`.
+
+| Переменная | Обяз. | Default | Назначение |
+|---|---|---|---|
+| `S3_ENDPOINT` | да | — | Эндпоинт S3 (как в Meridian) |
+| `S3_REGION` | нет | `ru-central1` | Регион |
+| `S3_BUCKET` | да | — | Бакет (общий с Meridian; ключи объектов — под префиксом) |
+| `S3_ACCESS_KEY` / `S3_SECRET_KEY` | да | — | ❌ секреты. Пустые = S3 выключен |
+| `S3_PATH_STYLE` | нет | `true` при заданном `S3_ENDPOINT`, иначе `false` | Path-style адресация (как у boto3 с `endpoint_url` в Meridian; для `s3.cloud.ru` и MinIO обязательна — virtual-hosted даёт 404) |
+| `S3_PREFIX` | нет | `hubtender/` | Префикс ключей: `<prefix><area>/<scope>/<uuid><ext>` |
+
+Перенос старых файлов из БД: `cd backend && go run ./cmd/storage-backfill` (dry-run,
+по умолчанию — число строк и байт по таблицам) и `... --apply` (порциями по 50;
+флаги `--limit N`, `--table <имя>`; нужны `DATABASE_URL` и `S3_*` в окружении,
+`.env` команда не читает). Порядок выкатки: миграция → бэкенд с `S3_*` → backfill.
+
 ### Бот «Перечня тендеров»
 
 Отдельной настройки на бэкенде нет. Напоминания, карточки тендеров и запись в
@@ -188,5 +211,6 @@ DATABASE_URL=... APP_JWT_ISSUER=... APP_JWT_PRIVATE_KEY_PATH=... CORS_ORIGINS=..
 | `SMTP_PASSWORD` / `SMTP_USER` | ❌ никогда | provider creds |
 | Yandex cluster ID (`rc1d-…` / `c-…`) | ⚠ внутренний идентификатор, не credential | в docs допустимо как reference |
 | Yandex CA PEM | ✅ public (downloads from Yandex docs) | `/certs/yandex-ca.pem` |
+| `S3_ACCESS_KEY` / `S3_SECRET_KEY` | ❌ никогда — в логи не пишутся (старт логирует только bucket и prefix) | — |
 | `OPENROUTER_API_KEY` / `PROXY_LLM_TOKEN` | ❌ никогда — в логи не пишутся, наружу отдаётся только суффикс | `sk-or-…` / 64 hex |
 | `PROXY_LLM_BASE_URL` | ✅ адрес, не credential | `https://proxy.example.com` |

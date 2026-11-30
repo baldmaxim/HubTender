@@ -187,6 +187,8 @@ func renderObjectDocumentErr(w http.ResponseWriter, err error) bool {
 		apierr.NotFound("construction object document not found").Render(w)
 	case errors.Is(err, repository.ErrConstructionObjectDocumentLimit):
 		apierr.BadRequest("у объекта не может быть больше " + strconv.Itoa(repository.MaxConstructionObjectDocuments) + " документов").Render(w)
+	case isStorageErr(err):
+		storageProblem(err, "construction object document").Render(w)
 	default:
 		return false
 	}
@@ -352,16 +354,25 @@ func (h *ConstructionObjectDocumentsHandler) File(w http.ResponseWriter, r *http
 	}
 	// Байты документа неизменны, поэтому ETag — идентификатор.
 	etag := `"` + id + `"`
-	w.Header().Set("ETag", etag)
-	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if r.Header.Get("If-None-Match") == etag {
+		w.Header().Set("ETag", etag)
+		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
+	body, err := openFileBody(r, f.Data, f.Open)
+	if err != nil {
+		if renderObjectDocumentErr(w, err) {
+			return
+		}
+		apierr.InternalFromErr(w, r, err, "failed to read construction object document")
+		return
+	}
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", f.Mime)
-	w.Header().Set("Content-Length", strconv.Itoa(len(f.Data)))
 	w.Header().Set("Content-Disposition", contentDispositionHeader(disposition, f.FileName))
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(f.Data)
+	body.send(w)
 }

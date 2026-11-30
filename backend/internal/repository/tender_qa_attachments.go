@@ -6,9 +6,11 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/su10/hubtender/backend/internal/storage"
 )
 
-// Вложения «Вопросов и уточнений» (байты в БД).
+// Вложения «Вопросов и уточнений» (байты в БД или в S3 по storage_key).
 
 // QAInlineMimes — типы, которые разрешено показывать в браузере (inline).
 var QAInlineMimes = map[string]bool{
@@ -104,13 +106,17 @@ func (r *TenderQARepo) CreateAttachment(ctx context.Context, tenderNumber, userI
 		if !ok {
 			return NewQAError(QACodeNotFound, "Владелец вложения не найден в этом тендере")
 		}
+		content, key, err := qaFilesFor(tx).store(ctx, storage.AreaQAAttachments, tenderNumber, in.FileName, in.Mime, in.Content)
+		if err != nil {
+			return err
+		}
 		var id string
 		if err := tx.QueryRow(ctx, `
 			INSERT INTO public.tender_qa_attachments
-				(tender_number, owner_type, owner_id, file_name, mime, size_bytes, sha256, content, is_external, origin, created_by)
-			VALUES ($1, $2, $3::uuid, $4, $5, $6, $7, $8, $9, $10, NULLIF($11, '')::uuid)
+				(tender_number, owner_type, owner_id, file_name, mime, size_bytes, sha256, content, storage_key, is_external, origin, created_by)
+			VALUES ($1, $2, $3::uuid, $4, $5, $6, $7, $8, $9, $10, $11, NULLIF($12, '')::uuid)
 			RETURNING id::text`,
-			tenderNumber, in.OwnerType, in.OwnerID, in.FileName, in.Mime, len(in.Content), in.SHA256, in.Content,
+			tenderNumber, in.OwnerType, in.OwnerID, in.FileName, in.Mime, len(in.Content), in.SHA256, content, key,
 			in.IsExternal, in.Origin, userID).Scan(&id); err != nil {
 			return fmt.Errorf("tenderQA.CreateAttachment insert: %w", err)
 		}
@@ -137,13 +143,14 @@ func (r *TenderQARepo) GetAttachment(ctx context.Context, tenderNumber, attachme
 	}
 	var f QAAttachmentFile
 	var m QAAttachmentMeta
+	var key *string
 	err := r.pool.QueryRow(ctx, `
-		SELECT `+qaAttachmentMetaCols+`, a.sha256, a.content
+		SELECT `+qaAttachmentMetaCols+`, a.sha256, a.content, a.storage_key
 		FROM public.tender_qa_attachments a
 		LEFT JOIN public.users u ON u.id = a.created_by
 		WHERE a.id = $1::uuid AND a.tender_number = $2`, attachmentID, tenderNumber,
 	).Scan(&m.ID, &m.OwnerType, &m.OwnerID, &m.FileName, &m.Mime, &m.SizeBytes,
-		&m.IsExternal, &m.Origin, &m.CreatedAt, &m.CreatedBy, &m.CreatedByName, &f.SHA256, &f.Content)
+		&m.IsExternal, &m.Origin, &m.CreatedAt, &m.CreatedBy, &m.CreatedByName, &f.SHA256, &f.Content, &key)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -152,6 +159,7 @@ func (r *TenderQARepo) GetAttachment(ctx context.Context, tenderNumber, attachme
 	}
 	m.Inline = QAInlineMimes[m.Mime]
 	f.QAAttachmentMeta = m
+	f.Open = openerFor(r.files, key)
 	return &f, nil
 }
 
@@ -165,12 +173,12 @@ func (r *TenderQARepo) DeleteAttachment(ctx context.Context, tenderNumber, attac
 	found := false
 	err := r.withQATx(ctx, userID, func(tx pgx.Tx) error {
 		var ownerType, ownerID, fileName string
-		var createdBy *string
+		var createdBy, storageKey *string
 		err := tx.QueryRow(ctx, `
-			SELECT owner_type, owner_id::text, file_name, created_by::text
+			SELECT owner_type, owner_id::text, file_name, created_by::text, storage_key
 			FROM public.tender_qa_attachments
 			WHERE id = $1::uuid AND tender_number = $2 FOR UPDATE`, attachmentID, tenderNumber,
-		).Scan(&ownerType, &ownerID, &fileName, &createdBy)
+		).Scan(&ownerType, &ownerID, &fileName, &createdBy, &storageKey)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -187,6 +195,9 @@ func (r *TenderQARepo) DeleteAttachment(ctx context.Context, tenderNumber, attac
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM public.tender_qa_attachments WHERE id = $1::uuid`, attachmentID); err != nil {
 			return fmt.Errorf("tenderQA.DeleteAttachment delete: %w", err)
+		}
+		if storageKey != nil {
+			qaFilesFor(tx).dropAfterCommit(*storageKey)
 		}
 		return qaAudit(ctx, tx, tenderNumber, ownerType, ownerID, "attachment.delete", userID,
 			map[string]any{"attachment_id": attachmentID, "file_name": fileName})

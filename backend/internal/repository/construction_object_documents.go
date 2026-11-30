@@ -8,6 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/su10/hubtender/backend/internal/storage"
 )
 
 // MaxConstructionObjectDocuments — предел числа документов на один объект.
@@ -22,8 +24,12 @@ var (
 
 // ConstructionObjectDocumentsRepo — документы объектов (public.construction_object_documents).
 type ConstructionObjectDocumentsRepo struct {
-	pool *pgxpool.Pool
+	pool  *pgxpool.Pool
+	files *storage.Storage // nil — S3 выключен, файлы в bytea
 }
+
+// SetFileStore подключает S3 (nil — выключить).
+func (r *ConstructionObjectDocumentsRepo) SetFileStore(files *storage.Storage) { r.files = files }
 
 // NewConstructionObjectDocumentsRepo creates a ConstructionObjectDocumentsRepo.
 func NewConstructionObjectDocumentsRepo(pool *pgxpool.Pool) *ConstructionObjectDocumentsRepo {
@@ -57,6 +63,8 @@ type ConstructionObjectDocumentFile struct {
 	FileName string
 	Mime     string
 	Data     []byte
+	// Open — ленивое открытие тела из S3 (Data тогда пуст).
+	Open FileOpener
 }
 
 const constructionObjectDocumentCols = `id::text, object_id::text, file_name, mime, size_bytes, title,
@@ -137,12 +145,27 @@ func (r *ConstructionObjectDocumentsRepo) Create(ctx context.Context, objectID s
 		return nil, ErrConstructionObjectDocumentLimit
 	}
 
+	content, key := in.Content, (*string)(nil)
+	if r.files.Enabled() {
+		k, err := r.files.PutBytes(ctx, storage.AreaObjectDocuments, objectID, in.FileName, in.Mime, in.Content)
+		if err != nil {
+			return nil, fmt.Errorf("constructionObjectDocumentsRepo.Create storage: %w", err)
+		}
+		content, key = nil, &k
+	}
+	committed := false
+	defer func() {
+		if !committed && key != nil {
+			r.files.DeleteQuiet(*key)
+		}
+	}()
+
 	m, err := scanConstructionObjectDocument(tx.QueryRow(ctx, `
 		INSERT INTO public.construction_object_documents (
-			object_id, file_name, mime, content, size_bytes, title, doc_date, sort_order, created_by
-		) VALUES ($1::uuid, $2, $3, $4, $5, $6, $7::date, $8, $9::uuid)
+			object_id, file_name, mime, content, storage_key, size_bytes, title, doc_date, sort_order, created_by
+		) VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8::date, $9, $10::uuid)
 		RETURNING `+constructionObjectDocumentCols,
-		objectID, in.FileName, in.Mime, in.Content, len(in.Content), in.Title, in.DocDate, maxOrder+1, createdBy,
+		objectID, in.FileName, in.Mime, content, key, len(in.Content), in.Title, in.DocDate, maxOrder+1, createdBy,
 	))
 	if err != nil {
 		return nil, fmt.Errorf("constructionObjectDocumentsRepo.Create insert: %w", err)
@@ -150,6 +173,7 @@ func (r *ConstructionObjectDocumentsRepo) Create(ctx context.Context, objectID s
 	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("constructionObjectDocumentsRepo.Create commit: %w", err)
 	}
+	committed = true
 	return m, nil
 }
 
@@ -170,12 +194,18 @@ func (r *ConstructionObjectDocumentsRepo) UpdateMeta(ctx context.Context, docID 
 
 // Delete удаляет документ; нет строки — ErrConstructionObjectDocumentNotFound.
 func (r *ConstructionObjectDocumentsRepo) Delete(ctx context.Context, docID string) error {
-	tag, err := r.pool.Exec(ctx, `DELETE FROM public.construction_object_documents WHERE id = $1::uuid`, docID)
+	var key *string
+	err := r.pool.QueryRow(ctx,
+		`DELETE FROM public.construction_object_documents WHERE id = $1::uuid RETURNING storage_key`, docID,
+	).Scan(&key)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrConstructionObjectDocumentNotFound
+	}
 	if err != nil {
 		return fmt.Errorf("constructionObjectDocumentsRepo.Delete: %w", err)
 	}
-	if tag.RowsAffected() == 0 {
-		return ErrConstructionObjectDocumentNotFound
+	if key != nil {
+		r.files.DeleteQuiet(*key)
 	}
 	return nil
 }
@@ -183,13 +213,15 @@ func (r *ConstructionObjectDocumentsRepo) Delete(ctx context.Context, docID stri
 // File читает байты документа вместе с именем и типом.
 func (r *ConstructionObjectDocumentsRepo) File(ctx context.Context, docID string) (*ConstructionObjectDocumentFile, error) {
 	var f ConstructionObjectDocumentFile
+	var key *string
 	if err := r.pool.QueryRow(ctx,
-		`SELECT file_name, mime, content FROM public.construction_object_documents WHERE id = $1::uuid`, docID,
-	).Scan(&f.FileName, &f.Mime, &f.Data); err != nil {
+		`SELECT file_name, mime, content, storage_key FROM public.construction_object_documents WHERE id = $1::uuid`, docID,
+	).Scan(&f.FileName, &f.Mime, &f.Data, &key); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrConstructionObjectDocumentNotFound
 		}
 		return nil, fmt.Errorf("constructionObjectDocumentsRepo.File: %w", err)
 	}
+	f.Open = openerFor(r.files, key)
 	return &f, nil
 }

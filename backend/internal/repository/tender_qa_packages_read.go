@@ -12,7 +12,7 @@ import (
 
 const qaPackageSelect = `
 	SELECT p.id::text, p.tender_number, p.number, p.public_id, p.status, p.is_legacy, p.template_version,
-	       p.include_notes, p.include_attachments, p.file_name, p.file_sha256, p.file_content IS NOT NULL,
+	       p.include_notes, p.include_attachments, p.file_name, p.file_sha256, (p.file_content IS NOT NULL OR p.storage_key IS NOT NULL),
 	       p.formed_at, p.formed_by::text, fu.full_name, p.sent_at, p.sent_by::text, su.full_name,
 	       to_char(p.sent_date, 'YYYY-MM-DD'), p.outgoing_ref,
 	       p.cancelled_at, p.cancelled_by::text, cu.full_name, p.cancel_reason, p.row_version, p.created_at

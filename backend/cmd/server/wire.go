@@ -169,6 +169,12 @@ func buildDeps(
 	constructionObjectsRepo := repository.NewConstructionObjectsRepo(pool)
 	constructionObjectPhotosRepo := repository.NewConstructionObjectPhotosRepo(pool)
 	constructionObjectDocumentsRepo := repository.NewConstructionObjectDocumentsRepo(pool)
+	tenderQARepo := repository.NewTenderQARepo(pool)
+	fileStore := buildFileStore(rootCtx, cfg) // nil — S3 выключен, файлы в bytea
+	constructionObjectsRepo.SetFileStore(fileStore)
+	constructionObjectPhotosRepo.SetFileStore(fileStore)
+	constructionObjectDocumentsRepo.SetFileStore(fileStore)
+	tenderQARepo.SetFileStore(fileStore)
 	pageViewsRepo := repository.NewPageViewsRepo(pool)
 	userAdminRepo := repository.NewUserAdminRepo(pool)
 	markupRepo := repository.NewMarkupRepo(pool)
@@ -533,7 +539,7 @@ func buildDeps(
 		positionFiltersH:  handlers.NewPositionFiltersHandler(positionFiltersSvc),
 		notificationsH:    handlers.NewNotificationsHandler(notificationsSvc),
 		tenderRegistryH:   handlers.NewTenderRegistryHandler(tenderRegistrySvc),
-		tenderQAH:         handlers.NewTenderQAHandler(services.NewTenderQAService(repository.NewTenderQARepo(pool))),
+		tenderQAH:         handlers.NewTenderQAHandler(services.NewTenderQAService(tenderQARepo)),
 		registryExportH:   handlers.NewTenderRegistryExportHandler(tenderRegistrySvc),
 		registryBotH: handlers.NewTenderRegistryBotHandler(services.NewTenderRegistryBotService(
 			repository.NewTenderRegistryBotRepo(pool), cfg.AppBaseURL)),

@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"net/http"
-	"strconv"
 
 	"github.com/go-chi/chi/v5"
 
@@ -86,18 +85,24 @@ func (h *TenderQAHandler) DownloadPackageFile(w http.ResponseWriter, r *http.Req
 		return
 	}
 	etag := `"` + f.SHA256 + `"`
+	if r.Header.Get("If-None-Match") == etag {
+		w.Header().Set("ETag", etag)
+		w.Header().Set("Cache-Control", "private, no-cache")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	body, err := openFileBody(r, f.Content, f.Open)
+	if err != nil {
+		qaFail(w, r, err, "failed to read QA package file")
+		return
+	}
 	w.Header().Set("ETag", etag)
 	w.Header().Set("Cache-Control", "private, no-cache")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", qaXlsxContentType)
 	w.Header().Set("Content-Disposition", contentDispositionHeader("attachment", f.Name))
-	if r.Header.Get("If-None-Match") == etag {
-		w.WriteHeader(http.StatusNotModified)
-		return
-	}
-	w.Header().Set("Content-Length", strconv.Itoa(len(f.Content)))
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(f.Content)
+	body.send(w)
 }
 
 // SendPackage handles POST /api/v1/tender-qa/{number}/packages/{pid}/send.

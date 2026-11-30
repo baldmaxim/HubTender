@@ -20,6 +20,8 @@ import (
 	"github.com/su10/hubtender/backend/internal/middleware"
 	"github.com/su10/hubtender/backend/internal/repository"
 	"github.com/su10/hubtender/backend/internal/services"
+	"github.com/su10/hubtender/backend/internal/storage"
+	"github.com/su10/hubtender/backend/internal/storage/storagetest"
 )
 
 // Интеграционные тесты «Вопросов и уточнений» против локальной БД
@@ -66,14 +68,15 @@ type qaFixture struct {
 	t        *testing.T
 	pool     *pgxpool.Pool
 	router   http.Handler
-	number   string // номер тендера: ключ QA (без версии)
-	v1, v2   string // две версии расчёта с этим номером
-	other    string // расчётный тендер с другим номером
-	otherNum string // его номер
-	coord    string // administrator, полный доступ
-	alice    string // engineer, /tenders
-	bob      string // engineer, /tenders
-	nobody   string // engineer без /tenders
+	number   string           // номер тендера: ключ QA (без версии)
+	v1, v2   string           // две версии расчёта с этим номером
+	other    string           // расчётный тендер с другим номером
+	otherNum string           // его номер
+	coord    string           // administrator, полный доступ
+	alice    string           // engineer, /tenders
+	bob      string           // engineer, /tenders
+	nobody   string           // engineer без /tenders
+	files    *storage.Storage // nil — файлы в bytea
 }
 
 func (f *qaFixture) exec(sql string, args ...any) {
@@ -125,7 +128,14 @@ func (f *qaFixture) cleanupQA(number string) {
 	})
 }
 
+// newQAFixture — стенд QA; при заданном HUBTENDER_TEST_S3_ENDPOINT все файлы идут через MinIO
+// (так весь существующий набор прогоняется и на S3-пути), иначе — bytea.
 func newQAFixture(t *testing.T) *qaFixture {
+	t.Helper()
+	return newQAFixtureWithStore(t, storagetest.MinIOOrNil(t))
+}
+
+func newQAFixtureWithStore(t *testing.T, files *storage.Storage) *qaFixture {
 	t.Helper()
 	pool := qaITPool(t)
 	f := &qaFixture{t: t, pool: pool, number: "qa-" + qaITRand()}
@@ -140,7 +150,10 @@ func newQAFixture(t *testing.T) *qaFixture {
 	f.bob = f.newUser("engineer", "QA Боб", `["/tenders"]`)
 	f.nobody = f.newUser("engineer", "QA Никто", `["/library"]`)
 
-	h := NewTenderQAHandler(services.NewTenderQAService(repository.NewTenderQARepo(pool)))
+	qaRepo := repository.NewTenderQARepo(pool)
+	qaRepo.SetFileStore(files)
+	f.files = files
+	h := NewTenderQAHandler(services.NewTenderQAService(qaRepo))
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {

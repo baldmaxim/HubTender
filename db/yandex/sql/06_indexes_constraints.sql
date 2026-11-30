@@ -862,6 +862,10 @@ ALTER TABLE public.construction_object_photos ADD CONSTRAINT construction_object
     CHECK (mime IN ('image/jpeg', 'image/webp', 'image/png'));
 ALTER TABLE public.construction_object_photos ADD CONSTRAINT construction_object_photos_thumb_mime_check
     CHECK (thumb_mime IN ('image/jpeg', 'image/webp', 'image/png'));
+ALTER TABLE public.construction_object_photos ADD CONSTRAINT construction_object_photos_content_source_check
+    CHECK (content IS NOT NULL OR storage_key IS NOT NULL);
+ALTER TABLE public.construction_object_photos ADD CONSTRAINT construction_object_photos_thumb_source_check
+    CHECK (thumb IS NOT NULL OR thumb_storage_key IS NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_construction_object_photos_object_sort
     ON public.construction_object_photos (object_id, sort_order);
 
@@ -871,6 +875,8 @@ ALTER TABLE public.construction_object_documents ADD CONSTRAINT construction_obj
     FOREIGN KEY (object_id) REFERENCES public.construction_objects(id) ON DELETE CASCADE;
 ALTER TABLE public.construction_object_documents ADD CONSTRAINT construction_object_documents_mime_check
     CHECK (mime IN ('application/pdf', 'image/jpeg', 'image/png', 'image/tiff', 'image/webp'));
+ALTER TABLE public.construction_object_documents ADD CONSTRAINT construction_object_documents_content_source_check
+    CHECK (content IS NOT NULL OR storage_key IS NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_construction_object_documents_object_sort
     ON public.construction_object_documents (object_id, sort_order);
 
@@ -1109,6 +1115,8 @@ ALTER TABLE public.tender_qa_attachments ADD CONSTRAINT tender_qa_attachments_ow
     CHECK (owner_type IN ('question', 'answer', 'clarification', 'import_row'));
 ALTER TABLE public.tender_qa_attachments ADD CONSTRAINT tender_qa_attachments_created_by_fkey
     FOREIGN KEY (created_by) REFERENCES public.users(id) ON DELETE SET NULL;
+ALTER TABLE public.tender_qa_attachments ADD CONSTRAINT tender_qa_attachments_content_source_check
+    CHECK (content IS NOT NULL OR storage_key IS NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_tender_qa_attachments_owner
     ON public.tender_qa_attachments (owner_type, owner_id);
 CREATE INDEX IF NOT EXISTS idx_tender_qa_attachments_tender

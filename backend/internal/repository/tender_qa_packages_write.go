@@ -12,7 +12,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/su10/hubtender/backend/internal/storage"
 )
 
 // Формирование, отправка, отмена пакетов и выдача файла (docs/TENDER_QA.md §3–§4).
@@ -173,7 +175,7 @@ func qaCheckFormQuestions(ctx context.Context, tx pgx.Tx, qs []qaLockedQuestion)
 // qaFormAttachments — внешние вложения вопросов (include_attachments): картинки и прочие файлы.
 func qaFormAttachments(ctx context.Context, tx pgx.Tx, tenderNumber string, ids []string) (map[string][]QAFormAttachment, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT owner_id::text, file_name, mime, content
+		SELECT owner_id::text, file_name, mime, content, storage_key
 		FROM public.tender_qa_attachments
 		WHERE tender_number = $1 AND owner_type = 'question' AND is_external AND owner_id = ANY($2::uuid[])
 		ORDER BY created_at, id`, tenderNumber, ids)
@@ -182,11 +184,20 @@ func qaFormAttachments(ctx context.Context, tx pgx.Tx, tenderNumber string, ids 
 	}
 	defer rows.Close()
 	out := map[string][]QAFormAttachment{}
+	files := qaFilesFor(tx).files
 	for rows.Next() {
 		var owner string
 		var a QAFormAttachment
-		if err := rows.Scan(&owner, &a.Name, &a.Mime, &a.Data); err != nil {
+		var key *string
+		if err := rows.Scan(&owner, &a.Name, &a.Mime, &a.Data, &key); err != nil {
 			return nil, fmt.Errorf("tenderQA.formAttachments scan: %w", err)
+		}
+		if a.Data == nil && key != nil {
+			data, err := files.ReadAll(ctx, *key)
+			if err != nil {
+				return nil, fmt.Errorf("tenderQA.formAttachments storage: %w", err)
+			}
+			a.Data = data
 		}
 		out[owner] = append(out[owner], a)
 	}
@@ -255,16 +266,20 @@ func (r *TenderQARepo) FormPackage(ctx context.Context, tenderNumber, userID str
 		}
 		sum := sha256.Sum256(file.Content)
 		sha := hex.EncodeToString(sum[:])
+		content, key, err := qaFilesFor(tx).store(ctx, storage.AreaQAPackages, tenderNumber, file.Name, qaXlsxMime, file.Content)
+		if err != nil {
+			return err
+		}
 
 		var pid string
 		if err := tx.QueryRow(ctx, `
 			INSERT INTO public.tender_qa_packages
 				(tender_number, number, public_id, status, template_version, include_notes, include_attachments,
-				 file_content, file_name, file_sha256, formed_at, formed_by)
-			VALUES ($1, $2, $3, 'formed', 'base-v1', $4, $5, $6, $7, $8, $9, NULLIF($10, '')::uuid)
+				 file_content, storage_key, file_name, file_sha256, formed_at, formed_by)
+			VALUES ($1, $2, $3, 'formed', 'base-v1', $4, $5, $6, $7, $8, $9, $10, NULLIF($11, '')::uuid)
 			RETURNING id::text`,
 			tenderNumber, number, publicID, in.IncludeNotes, in.IncludeAttachments,
-			file.Content, file.Name, sha, now, userID).Scan(&pid); err != nil {
+			content, key, file.Name, sha, now, userID).Scan(&pid); err != nil {
 			return qaPackageInsertErr(err)
 		}
 		for _, q := range data.Questions {
@@ -428,19 +443,20 @@ func (r *TenderQARepo) PackageFile(ctx context.Context, tenderNumber, packageID,
 		var d QAPackageDownload
 		var name, sha *string
 		var content []byte
+		var key *string
 		err := tx.QueryRow(ctx, `
-			SELECT file_name, file_sha256, file_content FROM public.tender_qa_packages
-			WHERE id = $1::uuid AND tender_number = $2`, packageID, tenderNumber).Scan(&name, &sha, &content)
+			SELECT file_name, file_sha256, file_content, storage_key FROM public.tender_qa_packages
+			WHERE id = $1::uuid AND tender_number = $2`, packageID, tenderNumber).Scan(&name, &sha, &content, &key)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
 		if err != nil {
 			return fmt.Errorf("tenderQA.PackageFile: %w", err)
 		}
-		if content == nil || name == nil || sha == nil {
+		if (content == nil && key == nil) || name == nil || sha == nil {
 			return nil
 		}
-		d = QAPackageDownload{Name: *name, SHA256: *sha, Content: content}
+		d = QAPackageDownload{Name: *name, SHA256: *sha, Content: content, Open: openerFor(r.files, key)}
 		dl = &d
 		return qaAudit(ctx, tx, tenderNumber, "package", packageID, "package.download", userID,
 			map[string]any{"file_sha256": *sha})

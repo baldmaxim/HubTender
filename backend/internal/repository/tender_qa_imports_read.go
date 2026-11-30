@@ -182,17 +182,24 @@ func (r *TenderQARepo) SourceState(ctx context.Context, tenderNumber, sourceID s
 		return nil, nil
 	}
 	var st QASourceState
-	var name, text, pkg *string
+	var name, text, pkg, key *string
 	err := r.pool.QueryRow(ctx, `
-		SELECT id::text, kind, status, file_name, file_content, email_text, package_id::text
+		SELECT id::text, kind, status, file_name, file_content, email_text, package_id::text, storage_key
 		FROM public.tender_qa_sources
 		WHERE id = $1::uuid AND tender_number = $2 AND kind IN ('xlsx', 'email')`, sourceID, tenderNumber,
-	).Scan(&st.ID, &st.Kind, &st.Status, &name, &st.FileContent, &text, &pkg)
+	).Scan(&st.ID, &st.Kind, &st.Status, &name, &st.FileContent, &text, &pkg, &key)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("tenderQA.SourceState: %w", err)
+	}
+	if st.FileContent == nil && key != nil {
+		data, err := r.files.ReadAll(ctx, *key)
+		if err != nil {
+			return nil, fmt.Errorf("tenderQA.SourceState storage: %w", err)
+		}
+		st.FileContent = data
 	}
 	if name != nil {
 		st.FileName = *name

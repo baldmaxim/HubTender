@@ -343,11 +343,12 @@ func advanceQuestionStatus(ctx context.Context, tx pgx.Tx, userID, questionID, k
 
 // moveRowImages переназначает картинки строки на ответ; дубль по sha256 у ответа не создаётся.
 func moveRowImages(ctx context.Context, tx pgx.Tx, rowID, answerID string) error {
-	if _, err := tx.Exec(ctx, `
+	if err := qaDeleteAttachmentRows(ctx, tx, `
 		DELETE FROM public.tender_qa_attachments a
 		WHERE a.owner_type = 'import_row' AND a.owner_id = $1::uuid
 		  AND EXISTS (SELECT 1 FROM public.tender_qa_attachments b
-		              WHERE b.owner_type = 'answer' AND b.owner_id = $2::uuid AND b.sha256 = a.sha256)`,
+		              WHERE b.owner_type = 'answer' AND b.owner_id = $2::uuid AND b.sha256 = a.sha256)
+		RETURNING a.storage_key`,
 		rowID, answerID); err != nil {
 		return fmt.Errorf("tenderQA.Confirm images dedupe: %w", err)
 	}

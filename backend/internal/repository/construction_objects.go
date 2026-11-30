@@ -8,6 +8,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/rs/zerolog/log"
+
+	"github.com/su10/hubtender/backend/internal/storage"
 )
 
 // ErrConstructionObjectNotFound — строки с таким id нет в construction_objects.
@@ -15,7 +18,37 @@ var ErrConstructionObjectNotFound = errors.New("construction object not found")
 
 // ConstructionObjectsRepo — CRUD таблицы «Объекты» (public.construction_objects).
 type ConstructionObjectsRepo struct {
-	pool *pgxpool.Pool
+	pool  *pgxpool.Pool
+	files *storage.Storage // nil — S3 выключен; нужен для чистки файлов при удалении объекта
+}
+
+// SetFileStore подключает S3 (nil — выключить).
+func (r *ConstructionObjectsRepo) SetFileStore(files *storage.Storage) { r.files = files }
+
+// storageKeys — ключи S3 всех фото, миниатюр и документов объекта (пусто при выключенном S3).
+func (r *ConstructionObjectsRepo) storageKeys(ctx context.Context, objectID string) []string {
+	if !r.files.Enabled() {
+		return nil
+	}
+	rows, err := r.pool.Query(ctx, `
+		SELECT k FROM (
+			SELECT storage_key AS k FROM public.construction_object_photos WHERE object_id = $1::uuid
+			UNION ALL SELECT thumb_storage_key FROM public.construction_object_photos WHERE object_id = $1::uuid
+			UNION ALL SELECT storage_key FROM public.construction_object_documents WHERE object_id = $1::uuid
+		) t WHERE k IS NOT NULL`, objectID)
+	if err != nil {
+		log.Warn().Err(err).Str("object_id", objectID).Msg("storage: не удалось получить ключи файлов объекта")
+		return nil
+	}
+	defer rows.Close()
+	var keys []string
+	for rows.Next() {
+		var k string
+		if err := rows.Scan(&k); err == nil {
+			keys = append(keys, k)
+		}
+	}
+	return keys
 }
 
 // NewConstructionObjectsRepo creates a ConstructionObjectsRepo.
@@ -173,6 +206,7 @@ func (r *ConstructionObjectsRepo) Update(ctx context.Context, id string, in Cons
 
 // Delete удаляет объект; нет строки — ErrConstructionObjectNotFound.
 func (r *ConstructionObjectsRepo) Delete(ctx context.Context, id string) error {
+	keys := r.storageKeys(ctx, id) // фото и документы уйдут каскадом — ключи берём до удаления
 	tag, err := r.pool.Exec(ctx, `DELETE FROM public.construction_objects WHERE id = $1::uuid`, id)
 	if err != nil {
 		return fmt.Errorf("constructionObjectsRepo.Delete: %w", err)
@@ -180,5 +214,6 @@ func (r *ConstructionObjectsRepo) Delete(ctx context.Context, id string) error {
 	if tag.RowsAffected() == 0 {
 		return ErrConstructionObjectNotFound
 	}
+	r.files.DeleteQuiet(keys...)
 	return nil
 }

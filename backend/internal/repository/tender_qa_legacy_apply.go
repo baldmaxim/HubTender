@@ -6,6 +6,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/su10/hubtender/backend/internal/storage"
+
 	"github.com/su10/hubtender/backend/internal/tenderqa/qamatch"
 	"github.com/su10/hubtender/backend/internal/tenderqa/qaxlsx"
 )
@@ -83,14 +85,26 @@ func (g *legacyRun) upsertSource() error {
 	if len(g.in.ParsedJSON) > 0 {
 		parsed = string(g.in.ParsedJSON)
 	}
+	ft := qaFilesFor(g.tx)
+	content, key := g.in.FileData, (*string)(nil)
+	if len(g.in.FileData) > 0 {
+		var perr error
+		if content, key, perr = ft.store(g.ctx, storage.AreaQASources, g.tn, g.in.FileName, qaXlsxMime, g.in.FileData); perr != nil {
+			return perr
+		}
+	}
+	var ownKey bool
 	if err := g.tx.QueryRow(g.ctx, `
 		INSERT INTO public.tender_qa_sources
-			(tender_number, kind, status, file_content, file_name, file_sha256, content_sha256, parsed, created_by)
-		VALUES ($1, $2, 'confirmed', $3, $4, $5, $5, $6::jsonb, NULLIF($7, '')::uuid)
+			(tender_number, kind, status, file_content, storage_key, file_name, file_sha256, content_sha256, parsed, created_by)
+		VALUES ($1, $2, 'confirmed', $3, $8, $4, $5, $5, $6::jsonb, NULLIF($7, '')::uuid)
 		ON CONFLICT (tender_number, kind, content_sha256) DO UPDATE SET row_version = tender_qa_sources.row_version
-		RETURNING id::text`,
-		g.tn, g.in.SourceKind, g.in.FileData, g.in.FileName, g.in.FileSHA256, parsed, g.userID).Scan(&g.sourceID); err != nil {
+		RETURNING id::text, storage_key IS NOT DISTINCT FROM $8::text`,
+		g.tn, g.in.SourceKind, content, g.in.FileName, g.in.FileSHA256, parsed, g.userID, key).Scan(&g.sourceID, &ownKey); err != nil {
 		return fmt.Errorf("tenderQA.ApplyLegacy source: %w", err)
+	}
+	if key != nil && !ownKey {
+		ft.discard(*key) // повтор файла: источник уже есть со своим объектом
 	}
 	g.res.SourceID = g.sourceID
 	return nil

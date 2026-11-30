@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/su10/hubtender/backend/internal/ai/openrouter"
+	"github.com/su10/hubtender/backend/internal/storage"
 )
 
 // Config holds all runtime configuration for the BFF server.
@@ -113,6 +114,10 @@ type Config struct {
 	ProxyLLMToken               string
 	ProxyLLMTimeoutSeconds      int
 	ProxyLLMAckNoProviderPolicy bool
+
+	// S3 — файловое хранилище (Yandex Object Storage). Без бакета и ключей S3
+	// выключен: файлы портала остаются в bytea. Ключи — server-only secrets.
+	S3 storage.Config
 }
 
 // Load reads configuration from environment variables via Viper.
@@ -269,6 +274,15 @@ func Load() (*Config, error) {
 		ProxyLLMToken:               proxyToken,
 		ProxyLLMTimeoutSeconds:      proxyTimeout,
 		ProxyLLMAckNoProviderPolicy: v.GetBool("PROXY_LLM_ACK_NO_PROVIDER_POLICY"),
+		S3: storage.Config{
+			Endpoint:  strings.TrimSpace(v.GetString("S3_ENDPOINT")),
+			Region:    strings.TrimSpace(v.GetString("S3_REGION")),
+			Bucket:    strings.TrimSpace(v.GetString("S3_BUCKET")),
+			AccessKey: strings.TrimSpace(v.GetString("S3_ACCESS_KEY")),
+			SecretKey: strings.TrimSpace(v.GetString("S3_SECRET_KEY")),
+			PathStyle: storage.ParsePathStyle(v.GetString("S3_PATH_STYLE"), v.GetString("S3_ENDPOINT")),
+			Prefix:    v.GetString("S3_PREFIX"),
+		},
 	}
 	if cfg.MCPEnabled && cfg.MCPAudience == "" {
 		return nil, fmt.Errorf("config: MCP_AUDIENCE is required when MCP_ENABLED=true")
