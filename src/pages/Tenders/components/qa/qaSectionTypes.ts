@@ -30,8 +30,8 @@ export interface IQaTenderMeta {
   calcTenderId: string | null;
 }
 
-/** Начальный сегмент раздела. */
-export type TQaInitialSegment = 'questions' | 'clarifications';
+/** Сегменты раздела (в адресе страницы — параметр tab). «Пакеты» и «Загрузки» — только координатору. */
+export type TQaSegment = 'questions' | 'clarifications' | 'packages' | 'imports';
 
 /** Источник тендера: либо registryId (якорь с сервера), либо tenderNumber + tenderMeta. */
 export interface IQaTenderSourceProps {
@@ -41,11 +41,12 @@ export interface IQaTenderSourceProps {
   tenderNumber?: string;
   /** Реквизиты для tenderNumber (по умолчанию — пустые). */
   tenderMeta?: IQaTenderMeta;
-  /** Сегмент, открытый первым. */
-  initialSegment?: TQaInitialSegment;
 }
 
 export interface ITenderQaSectionProps extends IQaTenderSourceProps {
+  /** Открытый сегмент (хранится в адресе страницы). Недоступный пользователю — показываются «Вопросы». */
+  segment: TQaSegment;
+  onSegmentChange: (segment: TQaSegment) => void;
   /** Кнопки тулбара для координатора: «Скачать форму для заказчика», «Загрузить ответы», «Перенос из таблицы». */
   renderToolbarActions?: (ctx: IQaSectionContext) => ReactNode;
   /** Сегменты после «Вопросы» и «Уточнения по ТЗ»: «Пакеты», «Загрузки». */

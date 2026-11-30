@@ -36,12 +36,12 @@ export const QuestionCards: FC<IQuestionCardsProps> = ({ items, onOpen }) => {
               ) : null}
             </span>
             {ref ? <span className={styles.muted}>{ref}</span> : null}
-            <span className={styles.clamp3}>{q.text}</span>
+            <span className={styles.fullText}>{q.text}</span>
             {q.responsible_name ? <span className={styles.muted}>Ответственный: {q.responsible_name}</span> : null}
             <span className={styles.muted}>
               Отправлен: {q.sent_date ? formatDate(q.sent_date) : '—'} · Ответ: {q.answer_date ? formatDate(q.answer_date) : '—'}
             </span>
-            {q.last_answer ? <span className={styles.clamp2}>Ответ: {q.last_answer.text}</span> : null}
+            {q.last_answer ? <span className={styles.fullText}>Ответ: {q.last_answer.text}</span> : null}
             {q.packages.length ? (
               <span className={styles.muted}>Пакет: {q.packages.map((p) => `№ ${p.number}`).join(', ')}</span>
             ) : null}

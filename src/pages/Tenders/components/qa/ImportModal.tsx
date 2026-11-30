@@ -1,7 +1,6 @@
 import { FC, useEffect, useState } from 'react';
-import { Alert, App, Button, Drawer, Result, Skeleton, Steps } from 'antd';
+import { Alert, App, Button, Modal, Result, Skeleton, Steps } from 'antd';
 import { LeftOutlined } from '@ant-design/icons';
-import { useIsMobile } from '../../../../hooks/useIsMobile';
 import { getQaErrorInfo } from '../../../../lib/api/tenderQa';
 import { fetchQaImport } from '../../../../lib/api/tenderQaImports';
 import { fetchQaPackages } from '../../../../lib/api/tenderQaPackages';
@@ -21,7 +20,7 @@ import styles from './qaPackages.module.css';
 
 type ImportStep = 0 | 1 | 2;
 
-interface IImportDrawerProps {
+interface IImportModalProps {
   open: boolean;
   ctx: IQaSectionContext;
   /** Открыть существующий источник сразу на шаге 3 (из «Загрузок»); null — начать с шага 1. */
@@ -38,9 +37,8 @@ interface IRowsState {
 }
 
 /** «Загрузить ответы»: 1) источник, 2) разбор Excel, 3) предпросмотр и подтверждение. */
-export const ImportDrawer: FC<IImportDrawerProps> = ({ open, ctx, sourceId, onClose, onChanged }) => {
+export const ImportModal: FC<IImportModalProps> = ({ open, ctx, sourceId, onClose, onChanged }) => {
   const { message } = App.useApp();
-  const { isMobile } = useIsMobile();
   const cssVars = useQaCssVars();
   const { tenderNumber } = ctx;
 
@@ -124,11 +122,14 @@ export const ImportDrawer: FC<IImportDrawerProps> = ({ open, ctx, sourceId, onCl
   const stepItems = [{ title: 'Источник' }, { title: 'Разбор' }, { title: 'Проверка' }];
 
   return (
-    <Drawer
+    <Modal
       open={open}
-      onClose={onClose}
-      width={isMobile ? '100%' : 'min(1280px, 100vw)'}
+      onCancel={onClose}
+      className={styles.fullModal}
+      width="min(1280px, 100vw)"
       title="Загрузить ответы"
+      footer={null}
+      maskClosable={false}
       destroyOnHidden
     >
       <div className={`${styles.scope} ${styles.stack}`} style={cssVars}>
@@ -180,6 +181,6 @@ export const ImportDrawer: FC<IImportDrawerProps> = ({ open, ctx, sourceId, onCl
           />
         ) : null}
       </div>
-    </Drawer>
+    </Modal>
   );
 };

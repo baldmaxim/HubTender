@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Modal, Space, Tag, Typography } from 'antd';
+import { useNavigate } from 'react-router-dom';
 import { CloseOutlined, EditOutlined, LoadingOutlined, PhoneOutlined, SaveOutlined } from '@ant-design/icons';
 import type {
   ConstructionScope,
@@ -21,8 +22,7 @@ import { getTenderControlVars, getTenderMonitorPalette } from '../utils/tenderMo
 import { SENT_STATUS_VALUE } from '../utils/tenderMonitorDraft';
 import { useTenderMonitorEdit } from '../hooks/useTenderMonitorEdit';
 import { TenderMonitorInfo } from './TenderMonitorInfo';
-import { renderLegacyImportAction } from './qa/renderLegacyImportAction';
-import { TenderQaWithTools } from './qa/TenderQaWithTools';
+import { TenderQaSummary } from './qa/TenderQaSummary';
 import {
   ChronologyEditor,
   PackageEditor,
@@ -59,6 +59,7 @@ export const TenderMonitorModal: React.FC<TenderMonitorModalProps> = ({
   readOnly,
 }) => {
   const { theme } = useTheme();
+  const navigate = useNavigate();
   const { isPhoneDevice } = useIsMobile();
   const palette = getTenderMonitorPalette(theme === 'dark');
   const [activeTab, setActiveTab] = useState<ModalTab>(initialTab);
@@ -118,6 +119,12 @@ export const TenderMonitorModal: React.FC<TenderMonitorModalProps> = ({
   const handleClose = () => {
     setAnimateMode(false);
     onClose();
+  };
+
+  // Окно закрываем до перехода: модалка живёт в портале и иначе осталась бы поверх новой страницы.
+  const openQaPage = (tenderNumber: string) => {
+    handleClose();
+    navigate(`/tender-qa?tender=${encodeURIComponent(tenderNumber)}`);
   };
 
   const startEdit = () => {
@@ -311,7 +318,7 @@ export const TenderMonitorModal: React.FC<TenderMonitorModalProps> = ({
           {/* «Вопросы» — вне общей grid-ячейки (иначе высота панели растянет окно на других вкладках). */}
           {qaMountedFor === tender.id ? (
             <div style={activeTab === 'qa' ? undefined : { display: 'none' }}>
-              <TenderQaWithTools registryId={tender.id} renderLegacyAction={renderLegacyImportAction} />
+              <TenderQaSummary registryId={tender.id} onOpen={openQaPage} />
             </div>
           ) : null}
         </div>

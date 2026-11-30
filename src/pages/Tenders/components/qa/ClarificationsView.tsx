@@ -1,4 +1,4 @@
-import { FC, useMemo, useState } from 'react';
+import { FC, ReactNode, useMemo, useState } from 'react';
 import { Collapse, Empty, Input, Segmented, Select, Tag } from 'antd';
 import { SearchOutlined } from '@ant-design/icons';
 import type {
@@ -7,15 +7,19 @@ import type {
   QaClarificationKind,
   QaExecStatus,
 } from '../../../../lib/api/tenderQa.types';
-import { truncate } from './qaFormat';
 import { CLARIFICATION_KIND_META, EXEC_STATUS_META } from './statusMeta';
 import styles from './qa.module.css';
+import pageStyles from './qaPage.module.css';
 
 interface IClarificationsViewProps {
   items: IQaClarification[];
   loading: boolean;
   error: IQaErrorInfo | null;
   onOpen: (item: IQaClarification) => void;
+  /** Выбранное уточнение (подсветка строки). */
+  selectedId: string | null;
+  /** Строка быстрого добавления над списком. */
+  addRow?: ReactNode;
 }
 
 type KindFilter = 'all' | QaClarificationKind;
@@ -49,7 +53,7 @@ const execOptions = (Object.keys(EXEC_STATUS_META) as QaExecStatus[]).map((k) =>
 }));
 
 /** Уточнения по ТЗ: группировка по разделам (Collapse), фильтры по виду и статусу выполнения. */
-export const ClarificationsView: FC<IClarificationsViewProps> = ({ items, loading, error, onOpen }) => {
+export const ClarificationsView: FC<IClarificationsViewProps> = ({ items, loading, error, onOpen, selectedId, addRow }) => {
   const [kind, setKind] = useState<KindFilter>('all');
   const [exec, setExec] = useState<QaExecStatus | null>(null);
   const [query, setQuery] = useState('');
@@ -100,6 +104,7 @@ export const ClarificationsView: FC<IClarificationsViewProps> = ({ items, loadin
           placeholder="Статус выполнения"
         />
       </div>
+      {addRow}
       {error ? <div className={styles.errorText}>Не удалось загрузить уточнения: {error.message}</div> : null}
       {groups.length === 0 ? (
         <Empty description={loading ? 'Загрузка…' : 'Уточнений нет'} />
@@ -128,7 +133,11 @@ export const ClarificationsView: FC<IClarificationsViewProps> = ({ items, loadin
                     const ref = [c.appendix, c.clause].filter(Boolean).join(', ');
                     return (
                       <li key={c.id}>
-                        <button type="button" className={styles.clarRow} onClick={() => onOpen(c)}>
+                        <button
+                          type="button"
+                          className={`${styles.clarRow} ${c.id === selectedId ? pageStyles.clarSelected : ''}`}
+                          onClick={() => onOpen(c)}
+                        >
                           <span className={styles.cardHead}>
                             <strong>У-{c.seq}</strong>
                             <Tag color={kindMeta.color}>{kindMeta.label}</Tag>
@@ -140,7 +149,7 @@ export const ClarificationsView: FC<IClarificationsViewProps> = ({ items, loadin
                             ) : null}
                           </span>
                           {ref ? <span className={styles.muted}>{ref}</span> : null}
-                          <span className={styles.clamp3}>{truncate(mainText(c), 600) || '—'}</span>
+                          <span className={styles.fullText}>{mainText(c) || '—'}</span>
                           {c.responsible_name ? (
                             <span className={styles.muted}>Ответственный: {c.responsible_name}</span>
                           ) : null}

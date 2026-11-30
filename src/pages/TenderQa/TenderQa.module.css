@@ -1,0 +1,112 @@
+/* Страница «Вопросы и уточнения»: на всю высоту окна. Высота — явный calc (родитель keep-alive не даёт
+   надёжного 100%): шапка приложения 64px + safe-area + вертикальные отступы <Content> (8+8 на телефоне, 16+16 иначе). */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  height: calc(100dvh - 64px - env(safe-area-inset-top) - 16px);
+  min-height: 320px;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  min-width: 0;
+  padding: 0 12px;
+}
+
+.select {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 240px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.title {
+  font-weight: 600;
+}
+
+.muted {
+  color: var(--tqa-muted);
+  font-size: 13px;
+}
+
+.links {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+}
+
+.links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  overflow-wrap: anywhere;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 12px;
+}
+
+.hint {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Телефон: поле тендера ≥ 16 px (иначе Safari зумит), тап-цель ≥ 44 px. */
+@media (max-width: 767px), (pointer: coarse) {
+  .select :global(.ant-select-selection-search-input),
+  .select :global(.ant-select) {
+    font-size: 16px;
+  }
+
+  .select:global(.ant-select.ant-select-single) {
+    height: auto;
+    min-height: 44px;
+  }
+
+  .select :global(.ant-select-selector) {
+    min-height: 44px;
+  }
+
+  .links a {
+    min-height: 44px;
+  }
+}
+
+@media (min-width: 768px) {
+  .page {
+    height: calc(100dvh - 64px - env(safe-area-inset-top) - 32px);
+  }
+
+  .head {
+    padding: 0;
+  }
+
+  .content {
+    padding: 0;
+  }
+
+  .select {
+    flex: 0 1 460px;
+  }
+}

@@ -149,6 +149,7 @@ export const PAGE_LABELS: Record<string, string> = {
   '/dashboard': 'Дашборд',
   '/tenders': 'Перечень тендеров',
   '/tender-timeline': 'Хронология расчёта тендеров',
+  '/tender-qa': 'Вопросы и уточнения',
   '/tasks': 'Список задач',
   '/positions': 'Позиции заказчика',
   '/commerce/proposal': 'Форма КП',
@@ -274,6 +275,15 @@ export const hasPageAccess = (user: AuthUser, pagePath: string): boolean => {
   }
 
   if (pagePath === '/settings/agents' && user.allowed_pages.includes('/settings')) {
+    return true;
+  }
+
+  // «Вопросы и уточнения» не выдаются отдельно: раздел открыт тем, у кого есть «Перечень тендеров»
+  // или «Позиции заказчика» (так проверяет сервер — backend/internal/services/tender_qa_access.go).
+  if (
+    pagePath === '/tender-qa' &&
+    (user.allowed_pages.includes('/tenders') || user.allowed_pages.includes('/positions'))
+  ) {
     return true;
   }
 

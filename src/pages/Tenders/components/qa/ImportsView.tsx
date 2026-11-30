@@ -12,7 +12,7 @@ import styles from './qaPackages.module.css';
 interface IImportsViewProps {
   ctx: IQaSectionContext;
   refreshKey: number;
-  /** Открыть источник в ImportDrawer на шаге 3. */
+  /** Открыть источник в ImportModal на шаге 3. */
   onOpen: (sourceId: string) => void;
 }
 

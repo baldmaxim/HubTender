@@ -1,0 +1,214 @@
+/* Раздел «Вопросы и уточнения» как страница: список слева, карточка справа (≥ 1040 px ширины раздела),
+   на узких — карточка вместо списка. Каждая часть прокручивается сама: min-height: 0 у flex/grid-детей,
+   overflow: auto + overscroll-behavior: contain. Цвета — через --qa-* (см. qaCssVars.ts). */
+
+.body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+.split {
+  display: grid;
+  flex: 1 1 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.splitWide {
+  grid-template-columns: minmax(0, 3fr) minmax(400px, 2fr);
+}
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.detailPane {
+  padding: 0 4px 12px 0;
+}
+
+.paneHidden {
+  display: none !important;
+}
+
+.extraPane {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  padding: 24px;
+  border: 1px dashed var(--qa-border);
+  border-radius: var(--qa-radius);
+  color: var(--qa-muted);
+  text-align: center;
+}
+
+.panelHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.panelTitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-weight: 600;
+}
+
+/* Список вопросов */
+.questionsView {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.questionsView > * {
+  flex-shrink: 0;
+}
+
+.rowSelected > td {
+  background: var(--qa-accent-bg) !important;
+}
+
+.statusCell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+/* Строка быстрого добавления */
+.quickAdd {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--qa-border);
+  border-radius: var(--qa-radius);
+  background: var(--qa-fill);
+}
+
+.quickRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.quickField {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.quickText {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.quickButton {
+  flex: 0 0 auto;
+}
+
+@media (min-width: 576px) {
+  .quickField {
+    flex: 1 1 140px;
+  }
+
+  .quickText {
+    flex: 1 1 280px;
+  }
+}
+
+.tableScroll {
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+}
+
+/* Планшет и десктоп: список — колонка с фиксированной шапкой и прокручиваемой таблицей. */
+@media (min-width: 768px) {
+  /* Список занимает высоту панели; фильтры и строка добавления — сверху, прокручивается только таблица. */
+  .questionsView {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .tableScroll {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+@media (max-width: 767px) {
+  .detailPane {
+    padding-right: 0;
+  }
+}
+
+button.clarSelected,
+button.clarSelected:hover {
+  border-color: var(--qa-accent);
+  background: var(--qa-accent-bg);
+}
+
+/* Тело Modal с формой: своя прокрутка, окно не выше экрана. */
+.modalBody {
+  max-height: calc(100dvh - 160px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Сводка в карточке тендера */
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  color: var(--qa-text);
+}
+
+.summaryRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.summaryMuted {
+  color: var(--qa-muted);
+}
+
+@media (max-width: 767px) {
+  .summary :global(.ant-btn) {
+    min-height: 44px;
+  }
+}

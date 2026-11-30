@@ -2,10 +2,12 @@ import { FC, ReactNode, useCallback, useMemo, useState } from 'react';
 import { ImportsView } from './ImportsView';
 import { PackagesView } from './PackagesView';
 import { QaToolbarActions } from './QaToolbarActions';
-import type { IQaExtraSegment, IQaSectionContext, IQaTenderSourceProps } from './qaSectionTypes';
+import type { IQaExtraSegment, IQaSectionContext, IQaTenderSourceProps, TQaSegment } from './qaSectionTypes';
 import { TenderQaSection } from './TenderQaSection';
 
 interface ITenderQaWithToolsProps extends IQaTenderSourceProps {
+  segment: TQaSegment;
+  onSegmentChange: (segment: TQaSegment) => void;
   /**
    * ТОЧКА РАСШИРЕНИЯ «Перенос из таблицы»: следующий шаг передаёт сюда кнопку и её модалку
    * (рендерится в тулбаре координатора после «Загрузить ответы»; ctx.reloadQuestions и
@@ -22,7 +24,8 @@ export const TenderQaWithTools: FC<ITenderQaWithToolsProps> = ({
   registryId,
   tenderNumber,
   tenderMeta,
-  initialSegment,
+  segment,
+  onSegmentChange,
   renderLegacyAction,
 }) => {
   const [refreshKey, setRefreshKey] = useState(0);
@@ -79,7 +82,8 @@ export const TenderQaWithTools: FC<ITenderQaWithToolsProps> = ({
       registryId={registryId}
       tenderNumber={tenderNumber}
       tenderMeta={tenderMeta}
-      initialSegment={initialSegment}
+      segment={segment}
+      onSegmentChange={onSegmentChange}
       renderToolbarActions={renderToolbarActions}
       extraSegments={extraSegments}
     />

@@ -1,36 +1,43 @@
-import { FC, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, App, Button, Result, Segmented, Spin } from 'antd';
-import { PlusOutlined } from '@ant-design/icons';
-import { createQaQuestion } from '../../../../lib/api/tenderQa';
-import type { IQaAnchor, IQaClarification } from '../../../../lib/api/tenderQa.types';
-import { ClarificationDrawer } from './ClarificationDrawer';
+import { FC, useMemo, useState } from 'react';
+import { Alert, Button, Result, Segmented, Spin } from 'antd';
+import type { IQaAnchor } from '../../../../lib/api/tenderQa.types';
+import { ClarificationPanel } from './ClarificationPanel';
+import { ClarificationQuickAdd } from './ClarificationQuickAdd';
 import { ClarificationsView } from './ClarificationsView';
+import { useElementWidth } from './hooks/useElementWidth';
 import { useQaCssVars } from './hooks/useQaCssVars';
 import { useTenderQaAnchor } from './hooks/useTenderQaAnchor';
 import { useTenderQaClarifications } from './hooks/useTenderQaClarifications';
 import { useTenderQaQuestions } from './hooks/useTenderQaQuestions';
 import { useTenderQaUsers } from './hooks/useTenderQaUsers';
-import { QuestionCreateDrawer } from './QuestionCreateDrawer';
-import { QuestionDrawer } from './QuestionDrawer';
+import { QaMasterDetail } from './QaMasterDetail';
+import { QuestionPanel } from './QuestionPanel';
+import { QuestionQuickAdd } from './QuestionQuickAdd';
 import { QuestionsView } from './QuestionsView';
-import type { IQaSectionContext, ITenderQaSectionProps } from './qaSectionTypes';
+import type { IQaSectionContext, ITenderQaSectionProps, TQaSegment } from './qaSectionTypes';
 import { QA_NO_ACCESS_TEXT, SECTION_SUGGESTIONS } from './statusMeta';
 import styles from './qa.module.css';
+import pageStyles from './qaPage.module.css';
 
-const SEGMENT_QUESTIONS = 'questions';
-const SEGMENT_CLARIFICATIONS = 'clarifications';
+/** Ширина раздела (px), с которой список и карточка стоят рядом (≈ экран 1200 px при свёрнутом меню). */
+const SPLIT_MIN_WIDTH = 1040;
 
-/** Корень раздела «Вопросы и уточнения» в карточке тендера. */
+/**
+ * Корень раздела «Вопросы и уточнения» — страница /tender-qa. Занимает всю высоту родителя;
+ * список и карточка прокручиваются независимо (QaMasterDetail), никаких Drawer.
+ */
 export const TenderQaSection: FC<ITenderQaSectionProps> = ({
   registryId,
   tenderNumber: tenderNumberProp,
   tenderMeta,
-  initialSegment,
+  segment,
+  onSegmentChange,
   renderToolbarActions,
   extraSegments,
 }) => {
-  const { message } = App.useApp();
   const cssVars = useQaCssVars();
+  const [rootRef, rootWidth] = useElementWidth();
+  const split = rootWidth >= SPLIT_MIN_WIDTH;
   const directAnchor = useMemo<IQaAnchor | null>(
     () =>
       tenderNumberProp
@@ -53,26 +60,8 @@ export const TenderQaSection: FC<ITenderQaSectionProps> = ({
   const clarifications = useTenderQaClarifications(allowed);
   const users = useTenderQaUsers(allowed);
 
-  const [segment, setSegment] = useState<string>(initialSegment ?? SEGMENT_QUESTIONS);
-  const segmentsRef = useRef<HTMLDivElement>(null);
   const [openQuestionId, setOpenQuestionId] = useState<string | null>(null);
-  const [createOpen, setCreateOpen] = useState(false);
-  const [clarTarget, setClarTarget] = useState<{ open: boolean; item: IQaClarification | null }>({
-    open: false,
-    item: null,
-  });
-
-  // Узкий экран: выбранный сегмент прокручиваем в видимую область самой полосы (страницу не двигаем).
-  useEffect(() => {
-    const box = segmentsRef.current;
-    const item = box?.querySelector<HTMLElement>('.ant-segmented-item-selected');
-    if (!box || !item) return;
-    const left = item.getBoundingClientRect().left - box.getBoundingClientRect().left + box.scrollLeft;
-    if (left < box.scrollLeft) box.scrollLeft = left;
-    else if (left + item.offsetWidth > box.scrollLeft + box.clientWidth) {
-      box.scrollLeft = left + item.offsetWidth - box.clientWidth;
-    }
-  }, [segment, access.anchor]);
+  const [openClarificationId, setOpenClarificationId] = useState<string | null>(null);
 
   const questionItems = useMemo(() => questions.data ?? [], [questions.data]);
   const clarificationItems = useMemo(() => clarifications.data ?? [], [clarifications.data]);
@@ -148,112 +137,139 @@ export const TenderQaSection: FC<ITenderQaSectionProps> = ({
 
   const extras = (extraSegments ?? []).filter((s) => !s.coordinatorOnly || me.is_coordinator);
   const segmentOptions = [
-    { value: SEGMENT_QUESTIONS, label: `Вопросы${questions.data ? ` (${questionItems.length})` : ''}` },
+    { value: 'questions', label: `Вопросы${questions.data ? ` (${questionItems.length})` : ''}` },
     {
-      value: SEGMENT_CLARIFICATIONS,
+      value: 'clarifications',
       label: `Уточнения по ТЗ${clarifications.data ? ` (${clarificationItems.length})` : ''}`,
     },
     ...extras.map((s) => ({ value: s.key, label: s.label })),
   ];
   const activeExtra = extras.find((s) => s.key === segment);
+  const activeSegment = segment === 'clarifications' || activeExtra ? segment : 'questions';
+  const openClarification = clarificationItems.find((c) => c.id === openClarificationId) ?? null;
+  // Узкий экран, карточка вместо списка: шапку раздела прячем — карточке нужна вся высота.
+  const cardOpen =
+    !split &&
+    ((activeSegment === 'questions' && openQuestionId !== null) ||
+      (activeSegment === 'clarifications' && openClarification !== null));
+  const hiddenWhenCard = cardOpen ? pageStyles.paneHidden : '';
   const reloadAll = async () => {
     await Promise.all([questions.reload(), clarifications.reload()]);
   };
 
   return (
-    <div className={styles.root} style={cssVars}>
+    <div ref={rootRef} className={styles.root} style={cssVars}>
       {!access.anchor.has_calc_tender ? (
         <Alert
           type="info"
           showIcon
-          className={styles.rootAlert}
+          className={`${styles.rootAlert} ${hiddenWhenCard}`}
           message="Расчёт тендера не загружен — вопросы и уточнения доступны, выбор позиции Заказчика недоступен"
         />
       ) : null}
 
-      <div className={styles.toolbar}>
-        <div ref={segmentsRef} className={styles.segments}>
-          <Segmented value={segment} onChange={(v) => setSegment(String(v))} options={segmentOptions} />
+      <div className={`${styles.toolbar} ${hiddenWhenCard}`}>
+        <div className={styles.segments}>
+          <Segmented
+            value={activeSegment}
+            onChange={(v) => onSegmentChange(String(v) as TQaSegment)}
+            options={segmentOptions}
+          />
         </div>
-        <div className={styles.toolbarActions}>
-          {segment === SEGMENT_CLARIFICATIONS ? (
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => setClarTarget({ open: true, item: null })}>
-              Добавить уточнение
-            </Button>
-          ) : (
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>
-              Добавить вопрос
-            </Button>
-          )}
-          {me.is_coordinator ? renderToolbarActions?.(ctx) : null}
-        </div>
+        {me.is_coordinator && renderToolbarActions ? (
+          <div className={styles.toolbarActions}>{renderToolbarActions(ctx)}</div>
+        ) : null}
       </div>
 
-      {segment === SEGMENT_QUESTIONS ? (
-        questions.loading && !questions.data ? (
-          <div className={styles.center}>
-            <Spin />
-          </div>
-        ) : (
-          <QuestionsView
-            items={questionItems}
-            loading={questions.loading}
-            error={questions.error}
-            onOpen={setOpenQuestionId}
+      <div className={pageStyles.body}>
+        {activeSegment === 'questions' ? (
+          questions.loading && !questions.data ? (
+            <div className={styles.center}>
+              <Spin />
+            </div>
+          ) : (
+            <QaMasterDetail
+              split={split}
+              hasDetail={openQuestionId !== null}
+              placeholder="Выберите вопрос в списке"
+              list={
+                <QuestionsView
+                  items={questionItems}
+                  loading={questions.loading}
+                  error={questions.error}
+                  onOpen={setOpenQuestionId}
+                  selectedId={openQuestionId}
+                  compact={split}
+                  addRow={
+                    <QuestionQuickAdd
+                      tenderNumber={tenderNumber}
+                      users={userItems}
+                      sections={sectionNames}
+                      onCreated={() => void questions.reload()}
+                    />
+                  }
+                />
+              }
+              detail={
+                openQuestionId ? (
+                  <QuestionPanel
+                    key={openQuestionId}
+                    tenderNumber={tenderNumber}
+                    questionId={openQuestionId}
+                    me={me}
+                    users={userItems}
+                    questions={questionItems}
+                    onBack={split ? null : () => setOpenQuestionId(null)}
+                    onChanged={() => void questions.reload()}
+                  />
+                ) : null
+              }
+            />
+          )
+        ) : null}
+
+        {activeSegment === 'clarifications' ? (
+          <QaMasterDetail
+            split={split}
+            hasDetail={openClarification !== null}
+            placeholder="Выберите уточнение в списке"
+            list={
+              <ClarificationsView
+                items={clarificationItems}
+                loading={clarifications.loading}
+                error={clarifications.error}
+                onOpen={(item) => setOpenClarificationId(item.id)}
+                selectedId={openClarificationId}
+                addRow={
+                  <ClarificationQuickAdd
+                    tenderNumber={tenderNumber}
+                    sections={sectionNames}
+                    onCreated={() => void clarifications.reload()}
+                  />
+                }
+              />
+            }
+            detail={
+              openClarification ? (
+                <ClarificationPanel
+                  key={openClarification.id}
+                  tenderNumber={tenderNumber}
+                  clarification={openClarification}
+                  me={me}
+                  users={userItems}
+                  questions={questionItems}
+                  sections={sectionNames}
+                  onBack={split ? null : () => setOpenClarificationId(null)}
+                  onDeleted={() => setOpenClarificationId(null)}
+                  onChanged={() => void reloadAll()}
+                />
+              ) : null
+            }
           />
-        )
-      ) : null}
+        ) : null}
 
-      {segment === SEGMENT_CLARIFICATIONS ? (
-        <ClarificationsView
-          items={clarificationItems}
-          loading={clarifications.loading}
-          error={clarifications.error}
-          onOpen={(item) => setClarTarget({ open: true, item })}
-        />
-      ) : null}
-
-      {activeExtra ? activeExtra.render(ctx) : null}
-
-      <QuestionDrawer
-        open={openQuestionId !== null}
-        tenderNumber={tenderNumber}
-        questionId={openQuestionId}
-        me={me}
-        users={userItems}
-        questions={questionItems}
-        onClose={() => setOpenQuestionId(null)}
-        onChanged={() => void questions.reload()}
-      />
-
-      <QuestionCreateDrawer
-        open={createOpen}
-        tenderNumber={tenderNumber}
-        users={userItems}
-        questions={questionItems}
-        allowDirection
-        onCreate={({ fields, submit, direction }) =>
-          createQaQuestion(tenderNumber, { ...fields, text: fields.text ?? '', submit, direction })
-        }
-        onCreated={() => {
-          setCreateOpen(false);
-          message.success('Вопрос сохранён');
-          void questions.reload();
-        }}
-        onClose={() => setCreateOpen(false)}
-      />
-
-      <ClarificationDrawer
-        open={clarTarget.open}
-        tenderNumber={tenderNumber}
-        clarification={clarTarget.item}
-        me={me}
-        users={userItems}
-        questions={questionItems}
-        sections={sectionNames}
-        onClose={() => setClarTarget((t) => ({ ...t, open: false }))}
-        onChanged={() => void reloadAll()}
-      />
+        {activeExtra ? <div className={pageStyles.extraPane}>{activeExtra.render(ctx)}</div> : null}
+      </div>
     </div>
   );
 };

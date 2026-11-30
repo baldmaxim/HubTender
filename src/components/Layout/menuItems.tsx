@@ -24,6 +24,7 @@ import {
   ApiOutlined,
   EnvironmentOutlined,
   HeatMapOutlined,
+  QuestionCircleOutlined,
 } from '@ant-design/icons';
 
 /** Статическое дерево бокового меню. Фильтрация по правам/устройству — в MainLayout. */
@@ -57,6 +58,11 @@ export const menuItems: NonNullable<MenuProps['items']> = [
         key: '/tender-timeline',
         icon: <ClockCircleOutlined />,
         label: 'Хронология расчёта',
+      },
+      {
+        key: '/tender-qa',
+        icon: <QuestionCircleOutlined />,
+        label: 'Вопросы и уточнения',
       },
     ],
   },

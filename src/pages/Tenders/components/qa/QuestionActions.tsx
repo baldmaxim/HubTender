@@ -68,7 +68,7 @@ export const QuestionActions: FC<IQuestionActionsProps> = ({ actions, busy, onAc
         onCancel={() => setReasonFor(null)}
         destroyOnHidden
       >
-        <div className={styles.drawerScope}>
+        <div className={styles.panelScope}>
         <Input.TextArea
           value={reason}
           onChange={(e) => setReason(e.target.value)}

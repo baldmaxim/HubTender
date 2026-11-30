@@ -1,8 +1,7 @@
 import { FC, useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, App, Button, Checkbox, Drawer, Empty, Skeleton, Space } from 'antd';
+import { Alert, App, Button, Checkbox, Empty, Modal, Skeleton, Space } from 'antd';
 import { DownloadOutlined } from '@ant-design/icons';
 import { getQaErrorInfo } from '../../../../lib/api/tenderQa';
-import { useIsMobile } from '../../../../hooks/useIsMobile';
 import type { IQaQuestionItem } from '../../../../lib/api/tenderQa.types';
 import {
   createQaPackage,
@@ -30,7 +29,6 @@ interface IPackageWizardProps {
 /** «Скачать форму для заказчика»: кандидаты, порядок, галочки, предпросмотр, «Сформировать и скачать». */
 export const PackageWizard: FC<IPackageWizardProps> = ({ open, ctx, onClose, onCreated }) => {
   const { message } = App.useApp();
-  const { isMobile } = useIsMobile();
   const cssVars = useQaCssVars();
   const { tenderNumber } = ctx;
 
@@ -110,11 +108,13 @@ export const PackageWizard: FC<IPackageWizardProps> = ({ open, ctx, onClose, onC
   };
 
   return (
-    <Drawer
+    <Modal
       open={open}
-      onClose={onClose}
-      width={isMobile ? '100%' : 960}
+      onCancel={onClose}
+      className={styles.fullModal}
+      width="min(1280px, 100vw)"
       title="Форма для заказчика"
+      maskClosable={false}
       destroyOnHidden
       footer={
         <Space wrap>
@@ -155,6 +155,6 @@ export const PackageWizard: FC<IPackageWizardProps> = ({ open, ctx, onClose, onC
           </>
         ) : null}
       </div>
-    </Drawer>
+    </Modal>
   );
 };

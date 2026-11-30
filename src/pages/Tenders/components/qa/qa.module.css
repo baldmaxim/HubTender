@@ -6,6 +6,8 @@
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+  flex: 1 1 0;
+  min-height: 0;
   color: var(--qa-text);
 }
 
@@ -96,20 +98,10 @@
   cursor: pointer;
 }
 
-.clamp2,
-.clamp3 {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
+/* Текст вопроса, ответа и уточнения — целиком, с переносами строк. */
+.fullText {
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-
-.clamp2 {
-  -webkit-line-clamp: 2;
-}
-
-.clamp3 {
-  -webkit-line-clamp: 3;
 }
 
 .muted {
@@ -167,13 +159,13 @@
 }
 
 /* Drawer */
-.drawerScope {
+.panelScope {
   min-width: 0;
   padding-bottom: env(safe-area-inset-bottom);
   color: var(--qa-text);
 }
 
-.drawerBody {
+.panelBody {
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -351,22 +343,29 @@
   .root :global(.ant-input-affix-wrapper),
   .root :global(.ant-select-selection-search-input),
   .root :global(.ant-select),
-  .drawerScope :global(.ant-input),
-  .drawerScope :global(.ant-input-affix-wrapper),
-  .drawerScope :global(.ant-select-selection-search-input),
-  .drawerScope :global(.ant-select) {
+  .panelScope :global(.ant-input),
+  .panelScope :global(.ant-input-affix-wrapper),
+  .panelScope :global(.ant-select-selection-search-input),
+  .panelScope :global(.ant-select) {
     font-size: 16px;
   }
 
   .root :global(.ant-btn),
-  .drawerScope :global(.ant-btn),
+  .panelScope :global(.ant-btn),
   .root :global(.ant-select-selector),
-  .drawerScope :global(.ant-select-selector) {
+  .panelScope :global(.ant-select-selector) {
+    min-height: 44px;
+  }
+
+  /* У single-Select antd высота обёртки фиксирована (32 px): без этого селектор 44 px налезает на соседей. */
+  .root :global(.ant-select.ant-select-single),
+  .panelScope :global(.ant-select.ant-select-single) {
+    height: auto;
     min-height: 44px;
   }
 
   .root :global(.ant-segmented-item),
-  .drawerScope :global(.ant-checkbox-wrapper) {
+  .panelScope :global(.ant-checkbox-wrapper) {
     min-height: 44px;
     display: inline-flex;
     align-items: center;
@@ -375,19 +374,30 @@
   /* Крестик очистки: зона касания 44 × 44 вокруг иконки. */
   .root :global(.ant-input-clear-icon),
   .root :global(.ant-select-clear),
-  .drawerScope :global(.ant-input-clear-icon),
-  .drawerScope :global(.ant-select-clear) {
+  .panelScope :global(.ant-input-clear-icon),
+  .panelScope :global(.ant-select-clear) {
     position: relative;
     font-size: 16px;
   }
 
   .root :global(.ant-input-clear-icon)::after,
   .root :global(.ant-select-clear)::after,
-  .drawerScope :global(.ant-input-clear-icon)::after,
-  .drawerScope :global(.ant-select-clear)::after {
+  .panelScope :global(.ant-input-clear-icon)::after,
+  .panelScope :global(.ant-select-clear)::after {
     position: absolute;
     inset: -14px;
     content: '';
+  }
+}
+
+@media (min-width: 768px) {
+  /* Сегменты и кнопки координатора — в одну строку: вертикальное место нужно списку. */
+  .toolbar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
   }
 }
 

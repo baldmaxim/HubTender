@@ -2,7 +2,7 @@ import { FC, ReactNode, useEffect, useState } from 'react';
 import { Button, Tooltip } from 'antd';
 import { DownloadOutlined, UploadOutlined } from '@ant-design/icons';
 import { fetchQaPackageCandidates } from '../../../../lib/api/tenderQaPackages';
-import { ImportDrawer } from './ImportDrawer';
+import { ImportModal } from './ImportModal';
 import { NO_CANDIDATES_TEXT, PackageWizard } from './PackageWizard';
 import type { IQaSectionContext } from './qaSectionTypes';
 
@@ -70,7 +70,7 @@ export const QaToolbarActions: FC<IQaToolbarActionsProps> = ({
           onChanged();
         }}
       />
-      <ImportDrawer
+      <ImportModal
         open={importOpen}
         ctx={ctx}
         sourceId={importSourceId}
