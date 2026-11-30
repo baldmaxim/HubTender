@@ -29,7 +29,8 @@ var qaParticipantBypassRoles = map[string]bool{
 	"developer":     true,
 }
 
-const qaTendersPage = "/tenders"
+// Раздел открыт тем, кто работает с тендером: «Перечень тендеров» или «Позиции заказчика».
+var qaParticipantPages = []string{"/tenders", "/positions"}
 
 // QAPrincipal — вызывающий. Delegated=true для токенов OAuth/MCP (их к разделу не пускаем).
 type QAPrincipal struct {
@@ -48,8 +49,16 @@ type QAActor struct {
 // DecideQAActor — чистое решение по роли и allowed_pages (jsonb-массив путей).
 func DecideQAActor(userID, role string, allowedPages []byte) QAActor {
 	a := QAActor{UserID: userID, Role: role}
-	a.IsParticipant = qaParticipantBypassRoles[role] ||
-		access.HasAccess(access.GetAllowedPages(role, allowedPages), qaTendersPage)
+	a.IsParticipant = qaParticipantBypassRoles[role]
+	if !a.IsParticipant {
+		pages := access.GetAllowedPages(role, allowedPages)
+		for _, p := range qaParticipantPages {
+			if access.HasAccess(pages, p) {
+				a.IsParticipant = true
+				break
+			}
+		}
+	}
 	a.IsCoordinator = a.IsParticipant && QACoordinatorRoles[role]
 	return a
 }

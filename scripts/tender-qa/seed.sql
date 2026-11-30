@@ -22,7 +22,7 @@ ON CONFLICT (code) DO NOTHING;
 --   aaaa…0001  QA Координатор  administrator, полный доступ
 --   aaaa…0002  Иванов Иван     engineer, ['/tenders', '/positions']
 --   aaaa…0003  Петров Пётр     engineer, ['/tenders']
---   aaaa…0004  Сидоров Семён   engineer, ['/positions']  (БЕЗ /tenders — не участник)
+--   aaaa…0004  Сидоров Семён   engineer, ['/library']  (без /tenders и /positions — не участник)
 INSERT INTO auth.users (id, email) VALUES
   ('00000000-0000-0000-0000-000000000000', 'itest.actor@example.test'),
   ('aaaaaaaa-0000-0000-0000-000000000001', 'qa.coordinator@example.test'),
@@ -36,7 +36,7 @@ INSERT INTO public.users (id, full_name, email, access_status, role_code, allowe
   ('aaaaaaaa-0000-0000-0000-000000000001', 'QA Координатор', 'qa.coordinator@example.test', 'approved', 'administrator', '[]'),
   ('aaaaaaaa-0000-0000-0000-000000000002', 'Иванов Иван', 'qa.ivanov@example.test', 'approved', 'engineer', '["/tenders", "/positions"]'),
   ('aaaaaaaa-0000-0000-0000-000000000003', 'Петров Пётр', 'qa.petrov@example.test', 'approved', 'engineer', '["/tenders"]'),
-  ('aaaaaaaa-0000-0000-0000-000000000004', 'Сидоров Семён', 'qa.sidorov@example.test', 'approved', 'engineer', '["/positions"]')
+  ('aaaaaaaa-0000-0000-0000-000000000004', 'Сидоров Семён', 'qa.sidorov@example.test', 'approved', 'engineer', '["/library"]')
 ON CONFLICT (id) DO NOTHING;
 
 -- Тендеры: 900 v1 и v2, 901 v1. «Вопросы и уточнения» привязаны к НОМЕРУ тендера (tender_number) без версии:

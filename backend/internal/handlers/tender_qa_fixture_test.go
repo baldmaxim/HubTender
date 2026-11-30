@@ -138,7 +138,7 @@ func newQAFixture(t *testing.T) *qaFixture {
 	f.coord = f.newUser("administrator", "QA Координатор", `[]`)
 	f.alice = f.newUser("engineer", "QA Алиса", `["/tenders", "/positions"]`)
 	f.bob = f.newUser("engineer", "QA Боб", `["/tenders"]`)
-	f.nobody = f.newUser("engineer", "QA Никто", `["/positions"]`)
+	f.nobody = f.newUser("engineer", "QA Никто", `["/library"]`)
 
 	h := NewTenderQAHandler(services.NewTenderQAService(repository.NewTenderQARepo(pool)))
 	r := chi.NewRouter()

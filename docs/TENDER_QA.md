@@ -21,7 +21,7 @@ UI-тексты — по-русски. Файлы ≤ 600 строк (фронт
   «В карточке не указан номер тендера».
 - Персональных прав на тендер в портале нет. Правила (проверка на сервере в каждом QA-хендлере, helper в services):
   - токены OAuth/MCP (`AuthUser.ClientID != ""` или `len(Scopes)>0`) → 403;
-  - **участник** = роль в {administrator, director, developer} ИЛИ `access.HasAccess(access.GetAllowedPages(role, allowed_pages), "/tenders")`
+  - **участник** = роль в {administrator, director, developer} ИЛИ `access.HasAccess(access.GetAllowedPages(role, allowed_pages), "/tenders")` ИЛИ то же для "/positions" (с 30.11: инженеры работают в «Позициях заказчика»)
     (role/allowed_pages читать из public.users по user id; образец backend/internal/repository/analog_access.go);
   - **координатор** = участник И роль ∈ {administrator, developer, director, general_director, veduschiy_inzhener, senior_group}
     (константа `QACoordinatorRoles`);
