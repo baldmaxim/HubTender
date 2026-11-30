@@ -66,7 +66,7 @@ func TestParseLegacySheetsOverview(t *testing.T) {
 		required  bool
 	}{
 		"Вопросы":              {SheetQA, 4, DirOutgoing, false},
-		"Допвопросы":           {SheetQA, 4, "", true},
+		"Допвопросы":           {SheetQA, 4, DirIncoming, false},
 		"Вопросы Заказчика":    {SheetQA, 1, DirIncoming, false},
 		"ЭОМ, СС":              {SheetTZEdit, 1, "", false},
 		"Общестрой":            {SheetCalcCheck, 1, "", false},
@@ -176,10 +176,10 @@ func TestParseLegacyHashStability(t *testing.T) {
 	}
 }
 
-func TestParseLegacyDirectionRequiredSheet(t *testing.T) {
+func TestParseLegacyExtraQuestionsSheet(t *testing.T) {
 	res, _ := ParseLegacy(legacyWorkbook(t, "A2"))
 	s := sheetByName(t, res, "Допвопросы")
-	if !s.DirectionRequired || s.Direction != "" || s.Questions != 1 || s.SkippedTemplateRows != 1 {
+	if s.DirectionRequired || s.Direction != DirIncoming || s.Questions != 1 || s.SkippedTemplateRows != 1 {
 		t.Errorf("Допвопросы: %+v", s)
 	}
 	q := questionsOf(res, "Допвопросы")[0]
@@ -363,6 +363,30 @@ func TestParseLegacyFiveEmptyCalcCheckSheets(t *testing.T) {
 	for _, s := range res.Sheets {
 		if s.Kind != SheetCalcCheck || s.HeaderRow != 1 || s.SkippedTemplateRows != 15 {
 			t.Errorf("%+v", s)
+		}
+	}
+}
+
+func TestDetectDirectionExtraQuestions(t *testing.T) {
+	cases := []struct {
+		sheet, header string
+		dir           string
+		required      bool
+	}{
+		{"Доп вопросы", "Вопросы", DirIncoming, false},
+		{"доп.вопросы", "Вопросы", DirIncoming, false},
+		{"Доп-вопросы", "Вопросы", DirIncoming, false},
+		{"ДОПВОПРОСЫ", "Вопросы участника тендера", DirIncoming, false},
+		{"Лист1", "Вопросы других участников", DirIncoming, false},
+		{"Вопросы других участников", "Вопросы", DirIncoming, false},
+		{"Вопросы", "Вопросы участника тендера", DirOutgoing, false},
+		{"Вопросы", "Вопросы Заказчика", DirIncoming, false},
+		{"Лист1", "Вопрос", "", true},
+	}
+	for _, c := range cases {
+		d, r := detectDirection(c.sheet, c.header)
+		if d != c.dir || r != c.required {
+			t.Errorf("%q/%q: %q %v, ожидалось %q %v", c.sheet, c.header, d, r, c.dir, c.required)
 		}
 	}
 }

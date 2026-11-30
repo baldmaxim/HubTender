@@ -67,6 +67,10 @@ export const LegacySheetCard: FC<ILegacySheetCardProps> = ({ sheet, direction, o
         <Tag color={sheet.changed > 0 ? 'orange' : 'default'}>изменённых: {sheet.changed}</Tag>
       </div>
 
+      {sheet.kind === 'qa' && !sheet.direction_required && sheet.direction === 'incoming' ? (
+        <span className={styles.muted}>Доп. вопросы — входящие, в очередь отправки не попадут</span>
+      ) : null}
+
       {sheet.direction_required ? (
         <div className={styles.stack}>
           <span>Направление листа не определено — выберите:</span>

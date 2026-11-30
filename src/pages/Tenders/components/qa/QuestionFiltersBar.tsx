@@ -6,6 +6,7 @@ import {
   EMPTY_QUESTION_FILTERS,
   type IFilterOption,
   type IQuestionFilters,
+  type QuestionKindFilter,
 } from './questionFilters';
 import { QUESTION_STATUS_META, QUESTION_STATUS_ORDER } from './statusMeta';
 import styles from './qa.module.css';
@@ -17,6 +18,12 @@ interface IQuestionFiltersBarProps {
   responsibles: IFilterOption[];
   packages: IFilterOption[];
 }
+
+const kindOptions: { value: QuestionKindFilter; label: string }[] = [
+  { value: 'all', label: 'Все' },
+  { value: 'ours', label: 'Наши вопросы' },
+  { value: 'extra', label: 'Доп. вопросы' },
+];
 
 const statusOptions = QUESTION_STATUS_ORDER.map((s) => ({ value: s, label: QUESTION_STATUS_META[s].label }));
 
@@ -33,7 +40,8 @@ export const QuestionFiltersBar: FC<IQuestionFiltersBarProps> = ({
     value.statuses.length > 0 ||
     value.section !== null ||
     value.responsibleId !== null ||
-    value.packageId !== null;
+    value.packageId !== null ||
+    value.kind !== 'all';
 
   return (
     <div className={styles.filters}>
@@ -45,6 +53,13 @@ export const QuestionFiltersBar: FC<IQuestionFiltersBarProps> = ({
         allowClear
         placeholder="Поиск по тексту, номеру, шифру, ответу"
         aria-label="Поиск по вопросам"
+      />
+      <Select<QuestionKindFilter>
+        className={styles.filterSelect}
+        value={value.kind}
+        options={kindOptions}
+        onChange={(kind) => patch({ kind })}
+        aria-label="Вид вопроса"
       />
       <Select<QaQuestionStatus[]>
         mode="multiple"

@@ -16,6 +16,7 @@ interface IQuestionCreateDrawerProps {
   initialValues?: Partial<IQuestionFormValues>;
   allowParent?: boolean;
   allowSubmit?: boolean;
+  allowDirection?: boolean;
   /** Создание: обычное или из уточнения. */
   onCreate: (payload: IQuestionSubmit) => Promise<IQaQuestionItem>;
   onCreated: () => void;
@@ -31,6 +32,7 @@ export const QuestionCreateDrawer: FC<IQuestionCreateDrawerProps> = ({
   initialValues,
   allowParent,
   allowSubmit,
+  allowDirection,
   onCreate,
   onCreated,
   onClose,
@@ -56,6 +58,7 @@ export const QuestionCreateDrawer: FC<IQuestionCreateDrawerProps> = ({
           questions={questions}
           allowParent={allowParent}
           allowSubmit={allowSubmit}
+          allowDirection={allowDirection}
           onSubmit={(payload) => onCreate(payload)}
           onDone={onCreated}
           onCancel={onClose}

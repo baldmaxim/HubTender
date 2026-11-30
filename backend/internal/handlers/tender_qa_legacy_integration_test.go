@@ -89,7 +89,7 @@ func TestTenderQALegacy_PreviewWritesNothing(t *testing.T) {
 	if g := v.Groups[1]; g.Sent || g.SentDate != nil || g.Row != 12 {
 		t.Errorf("группа 2: %+v", g)
 	}
-	if d := byName["Допвопросы"]; !d.DirectionRequired || d.Direction != "" || d.Questions != 1 || d.New != 1 {
+	if d := byName["Допвопросы"]; d.DirectionRequired || d.Direction != "incoming" || d.Questions != 1 || d.New != 1 {
 		t.Errorf("Допвопросы: %+v", d)
 	}
 	if byName["ЭОМ, СС"].Clarifications != 4 || byName["Общестрой"].Clarifications != 5 || byName["Несоответствия СТУТУ"].Clarifications != 1 {
@@ -116,9 +116,9 @@ func TestTenderQALegacy_ApplyScenario(t *testing.T) {
 	n := f.number
 
 	r1 := f.legacyApply(n, file, false, nil)
-	wantC := repository.QALegacyCounts{Questions: 8, Answers: 3, Packages: 1, Clarifications: 10, Attachments: 2}
+	wantC := repository.QALegacyCounts{Questions: 9, Answers: 4, Packages: 1, Clarifications: 10, Attachments: 2}
 	if r1.Created != wantC || r1.Updated != (repository.QALegacyCounts{}) || r1.Unchanged != 0 || r1.LeftForReview != 0 ||
-		len(r1.SkippedSheets) != 1 || r1.SkippedSheets[0].Sheet != "Допвопросы" || r1.SkippedSheets[0].Reason != "Направление листа не выбрано" {
+		len(r1.SkippedSheets) != 0 {
 		t.Fatalf("apply 1: %+v", r1)
 	}
 	if got := f.str(`SELECT kind || '/' || status || '/' || (file_content IS NOT NULL)::text FROM public.tender_qa_sources WHERE tender_number = $1`, n); got != "legacy_qa/confirmed/true" {
@@ -126,6 +126,11 @@ func TestTenderQALegacy_ApplyScenario(t *testing.T) {
 	}
 	if got := f.str(`SELECT file_sha256 FROM public.tender_qa_sources WHERE tender_number = $1`, n); got != qaSHAHex(file) {
 		t.Errorf("sha источника: %s", got)
+	}
+
+	// «Допвопросы» — входящие (вопросы другого подрядчика): без пакета и вне кандидатов.
+	if got := f.str(`SELECT direction || '|' || status || '|' || basis || '|' || section FROM public.tender_qa_questions WHERE tender_number = $1 AND legacy_key = 'Допвопросы|0|1'`, n); got != "incoming|answered|ТЗ п. 5|ЭОМ" {
+		t.Errorf("Допвопросы: %s", got)
 	}
 
 	// Вопросы: статусы по §8, привязка ответственного, даты.
@@ -159,7 +164,7 @@ func TestTenderQALegacy_ApplyScenario(t *testing.T) {
 	if got := f.str(`SELECT direction FROM public.tender_qa_questions WHERE tender_number = $1 AND legacy_key = 'Вопросы Заказчика|0|1'`, n); got != "incoming" {
 		t.Errorf("направление листа «Вопросы Заказчика»: %s", got)
 	}
-	if got := f.str(`SELECT count(DISTINCT seq) || '/' || min(seq) || '/' || max(seq) FROM public.tender_qa_questions WHERE tender_number = $1`, n); got != "8/1/8" {
+	if got := f.str(`SELECT count(DISTINCT seq) || '/' || min(seq) || '/' || max(seq) FROM public.tender_qa_questions WHERE tender_number = $1`, n); got != "9/1/9" {
 		t.Errorf("seq: %s", got)
 	}
 
@@ -204,7 +209,7 @@ func TestTenderQALegacy_ApplyScenario(t *testing.T) {
 			t.Errorf("%s → %d, ожидалось %d", q, c, want)
 		}
 	}
-	if got := f.str(`SELECT details->'created'->>'questions' || '/' || (details->>'unchanged') FROM public.tender_qa_audit WHERE tender_number = $1 AND action = 'legacy.apply'`, n); got != "8/0" {
+	if got := f.str(`SELECT details->'created'->>'questions' || '/' || (details->>'unchanged') FROM public.tender_qa_audit WHERE tender_number = $1 AND action = 'legacy.apply'`, n); got != "9/0" {
 		t.Errorf("аудит legacy.apply: %s", got)
 	}
 
@@ -213,7 +218,7 @@ func TestTenderQALegacy_ApplyScenario(t *testing.T) {
 	resp0 := f.do(f.coord, http.MethodGet, f.base(n)+"/questions", nil)
 	resp0.want(t, http.StatusOK)
 	resp0.data(t, &qs)
-	if len(qs) != 8 {
+	if len(qs) != 9 {
 		t.Errorf("GET questions: %d записей", len(qs))
 	}
 	var q2id string
@@ -278,7 +283,7 @@ func TestTenderQALegacy_ApplyScenario(t *testing.T) {
 	// Повтор того же файла — ничего не создаётся, источник переиспользуется.
 	counts := f.tableCounts(n)
 	r2 := f.legacyApply(n, file, false, nil)
-	if r2.Created != (repository.QALegacyCounts{}) || r2.Updated != (repository.QALegacyCounts{}) || r2.Unchanged != 18 || r2.LeftForReview != 0 || r2.SourceID != r1.SourceID {
+	if r2.Created != (repository.QALegacyCounts{}) || r2.Updated != (repository.QALegacyCounts{}) || r2.Unchanged != 19 || r2.LeftForReview != 0 || r2.SourceID != r1.SourceID {
 		t.Fatalf("повтор apply: %+v", r2)
 	}
 	after := f.tableCounts(n)
@@ -287,16 +292,23 @@ func TestTenderQALegacy_ApplyScenario(t *testing.T) {
 		t.Errorf("повтор изменил таблицы: %v → %v", counts, after)
 	}
 
-	// Выбор направления для «Допвопросы»: записывается как исходящий, без пакета.
-	r3 := f.legacyApply(n, file, false, map[string]string{"Допвопросы": "outgoing"})
-	if r3.Created != (repository.QALegacyCounts{Questions: 1, Answers: 1}) || r3.Unchanged != 18 || len(r3.SkippedSheets) != 0 {
-		t.Fatalf("apply с направлением: %+v", r3)
-	}
-	if got := f.str(`SELECT direction || '|' || status || '|' || basis || '|' || section FROM public.tender_qa_questions WHERE tender_number = $1 AND legacy_key = 'Допвопросы|0|1'`, n); got != "outgoing|answered|ТЗ п. 5|ЭОМ" {
-		t.Errorf("Допвопросы: %s", got)
-	}
 	if p := f.legacyPreview(n, file); p.Totals.New != 0 || p.Totals.Changed != 0 || p.Totals.Unchanged != 19 {
 		t.Errorf("preview после apply: %+v", p.Totals)
+	}
+}
+
+// sheet_direction переопределяет направление, определённое парсером («Допвопросы» → outgoing).
+func TestTenderQALegacy_SheetDirectionOverride(t *testing.T) {
+	f := newQAFixture(t)
+	_, _, file := f.legacyEnv()
+	n := f.number
+
+	r := f.legacyApply(n, file, false, map[string]string{"Допвопросы": "outgoing"})
+	if r.Created.Questions != 9 || len(r.SkippedSheets) != 0 {
+		t.Fatalf("apply с направлением: %+v", r)
+	}
+	if got := f.str(`SELECT direction FROM public.tender_qa_questions WHERE tender_number = $1 AND legacy_key = 'Допвопросы|0|1'`, n); got != "outgoing" {
+		t.Errorf("Допвопросы: %s", got)
 	}
 }
 
@@ -308,7 +320,7 @@ func TestTenderQALegacy_ChangedCells(t *testing.T) {
 
 	file2 := qaLegacyWorkbook(t, names, qaLegacyOpts{Answer2: "Другой ответ", Text4: "Вопрос четыре (изм.)", Basis1: "Согласно проекту ИОС2"})
 	p := f.legacyPreview(n, file2)
-	if p.Totals.Changed != 3 || p.Totals.Unchanged != 15 || p.Totals.New != 1 || len(p.ChangedItems) != 3 {
+	if p.Totals.Changed != 3 || p.Totals.Unchanged != 16 || p.Totals.New != 0 || len(p.ChangedItems) != 3 {
 		t.Fatalf("preview изменённого файла: %+v / %+v", p.Totals, p.ChangedItems)
 	}
 	for _, it := range p.ChangedItems {
@@ -395,7 +407,7 @@ func TestTenderQALegacy_ChangedCells(t *testing.T) {
 		WHERE q.tender_number = $1 AND q.legacy_key = 'Вопросы|2|4'`, n); got != "Вопрос четыре (изм.)|Вопрос четыре (изм.)" {
 		t.Errorf("текст Q4 и снимок: %s", got)
 	}
-	if p := f.legacyPreview(n, file2); p.Totals.Changed != 0 || p.Totals.Unchanged != 18 {
+	if p := f.legacyPreview(n, file2); p.Totals.Changed != 0 || p.Totals.Unchanged != 19 {
 		t.Errorf("preview в конце: %+v", p.Totals)
 	}
 }
@@ -449,7 +461,7 @@ func TestTenderQALegacy_AccessAndShaMismatch(t *testing.T) {
 	}
 }
 
-// Реальный образец 347 (QA_SAMPLES_DIR = корень репозитория): 29 вопросов, 25 ответов, 1 пакет sent, «Допвопросы» пропущен.
+// Реальный образец 347 (QA_SAMPLES_DIR = корень репозитория): 29 вопросов, 25 ответов, 1 пакет sent, «Допвопросы» — входящие, 0 вопросов.
 func TestTenderQALegacy_Real347(t *testing.T) {
 	dir := os.Getenv("QA_SAMPLES_DIR")
 	if dir == "" {
@@ -474,12 +486,10 @@ func TestTenderQALegacy_Real347(t *testing.T) {
 	if r.Created.Questions != 29 || r.Created.Answers != 25 || r.Created.Packages != 1 {
 		t.Errorf("347: вопросов %d, ответов %d, пакетов %d (ожидалось 29/25/1)", r.Created.Questions, r.Created.Answers, r.Created.Packages)
 	}
-	skipped := ""
 	for _, s := range r.SkippedSheets {
-		skipped += s.Sheet + ";"
-	}
-	if !strings.Contains(skipped, "Допвопросы") {
-		t.Errorf("«Допвопросы» не пропущен: %v", r.SkippedSheets)
+		if s.Sheet == "Допвопросы" {
+			t.Errorf("«Допвопросы» пропущен: %v", r.SkippedSheets)
+		}
 	}
 	if got := f.str(`SELECT status || '|' || (SELECT count(*) FROM public.tender_qa_package_items i WHERE i.package_id = p.id) FROM public.tender_qa_packages p WHERE tender_number = $1`, n); !strings.HasPrefix(got, "sent|") {
 		t.Errorf("пакет: %s", got)

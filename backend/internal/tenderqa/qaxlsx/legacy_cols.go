@@ -168,10 +168,13 @@ func detectLegacyLayout(rows [][]string) legacyLayout {
 }
 
 // detectDirection определяет направление листа QA (§8): «Вопрос(ы) Заказчика» → incoming;
-// лист «Вопросы» с «Вопросы участника тендера» → outgoing; иначе направление выбирает координатор.
+// лист «Вопросы» с «Вопросы участника тендера» → outgoing; «Доп вопросы» и «вопросы других участников» → incoming
+// (чужие вопросы, пересланные заказчиком; в очередь отправки не попадают); иначе направление выбирает координатор.
 func detectDirection(sheetName, questionHeader string) (direction string, required bool) {
 	words := headerWords(questionHeader)
 	switch {
+	case isExtraQuestionsSheet(sheetName, questionHeader):
+		return DirIncoming, false
 	case hasWordPrefix(words, "заказчик") && !hasWordPrefix(words, "участник"):
 		return DirIncoming, false
 	case qamatch.Normalize(sheetName) == "вопросы" && hasWordPrefix(words, "участник"):
@@ -179,4 +182,15 @@ func detectDirection(sheetName, questionHeader string) (direction string, requir
 	default:
 		return "", true
 	}
+}
+
+// isExtraQuestionsSheet — лист «Доп вопросы» (имя без пробелов/точек/дефисов содержит «допвопрос»)
+// либо «других участник» в имени листа или заголовке колонки вопроса.
+func isExtraQuestionsSheet(sheetName, questionHeader string) bool {
+	compact := strings.ReplaceAll(qamatch.Normalize(sheetName), " ", "")
+	if strings.Contains(compact, "допвопрос") {
+		return true
+	}
+	return strings.Contains(qamatch.Normalize(sheetName), "других участник") ||
+		strings.Contains(qamatch.Normalize(questionHeader), "других участник")
 }

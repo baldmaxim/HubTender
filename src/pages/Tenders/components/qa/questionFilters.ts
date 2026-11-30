@@ -6,7 +6,11 @@ export interface IQuestionFilters {
   section: string | null;
   responsibleId: string | null;
   packageId: string | null;
+  kind: QuestionKindFilter;
 }
+
+/** Вид вопроса: все / наши (outgoing) / доп. вопросы (incoming). */
+export type QuestionKindFilter = 'all' | 'ours' | 'extra';
 
 export const EMPTY_QUESTION_FILTERS: IQuestionFilters = {
   query: '',
@@ -14,6 +18,7 @@ export const EMPTY_QUESTION_FILTERS: IQuestionFilters = {
   section: null,
   responsibleId: null,
   packageId: null,
+  kind: 'all',
 };
 
 const haystack = (q: IQaQuestionItem): string =>
@@ -39,6 +44,8 @@ export const filterQuestions = (items: IQaQuestionItem[], f: IQuestionFilters): 
     if (f.statuses.length && !f.statuses.includes(q.status)) return false;
     if (f.section !== null && (q.section ?? '') !== f.section) return false;
     if (f.responsibleId !== null && q.responsible_id !== f.responsibleId) return false;
+    if (f.kind === 'ours' && q.direction === 'incoming') return false;
+    if (f.kind === 'extra' && q.direction !== 'incoming') return false;
     if (f.packageId !== null && !q.packages.some((p) => p.id === f.packageId)) return false;
     return !needle || haystack(q).includes(needle);
   });

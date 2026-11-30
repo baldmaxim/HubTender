@@ -43,7 +43,7 @@ const columns: ColumnsType<IQaQuestionItem> = [
     render: (seq: number, q) => (
       <span>
         В-{seq}
-        {q.direction === 'incoming' ? <Tag color="purple">заказчик</Tag> : null}
+        {q.direction === 'incoming' ? <Tag color="purple">Доп. вопрос</Tag> : null}
       </span>
     ),
   },

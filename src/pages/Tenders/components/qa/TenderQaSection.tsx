@@ -231,8 +231,9 @@ export const TenderQaSection: FC<ITenderQaSectionProps> = ({
         tenderNumber={tenderNumber}
         users={userItems}
         questions={questionItems}
-        onCreate={({ fields, submit }) =>
-          createQaQuestion(tenderNumber, { ...fields, text: fields.text ?? '', submit })
+        allowDirection
+        onCreate={({ fields, submit, direction }) =>
+          createQaQuestion(tenderNumber, { ...fields, text: fields.text ?? '', submit, direction })
         }
         onCreated={() => {
           setCreateOpen(false);

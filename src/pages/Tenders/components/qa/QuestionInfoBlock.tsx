@@ -65,8 +65,8 @@ export const QuestionInfoBlock: FC<IQuestionInfoBlockProps> = ({ card, questions
           <span className={styles.muted}> · {formatDateTime(card.created_at)}</span>
         </Descriptions.Item>
         {card.direction === 'incoming' ? (
-          <Descriptions.Item label="Направление">
-            <Tag color="purple">Вопрос Заказчика</Tag>
+          <Descriptions.Item label="Вид">
+            <Tag color="purple">Доп. вопрос</Tag>
           </Descriptions.Item>
         ) : null}
       </Descriptions>

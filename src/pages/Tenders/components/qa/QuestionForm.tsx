@@ -1,11 +1,12 @@
 import { FC, useMemo, useState } from 'react';
-import { App, AutoComplete, Button, Form, Input, Select, Space } from 'antd';
+import { App, AutoComplete, Button, Form, Input, Radio, Select, Space } from 'antd';
 import { getQaConflict, getQaErrorInfo, uploadQaAttachment } from '../../../../lib/api/tenderQa';
 import type {
   IQaQuestion,
   IQaQuestionFields,
   IQaQuestionItem,
   IQaUser,
+  QaDirection,
 } from '../../../../lib/api/tenderQa.types';
 import { AttachmentQueue, type IQueuedFile } from './AttachmentQueue';
 import { ConflictMine } from './ConflictMine';
@@ -30,6 +31,8 @@ export type QuestionFormMode = 'create' | 'edit' | 'version';
 export interface IQuestionSubmit {
   fields: Partial<IQaQuestionFields>;
   submit: boolean;
+  /** Только create с allowDirection. */
+  direction?: QaDirection;
 }
 
 interface IQuestionFormProps {
@@ -46,6 +49,8 @@ interface IQuestionFormProps {
   allowParent?: boolean;
   /** create: можно ли сразу отправить на проверку (создание из уточнения — только черновик). */
   allowSubmit?: boolean;
+  /** create: показать переключатель «Наш вопрос» / «Доп. вопрос». */
+  allowDirection?: boolean;
   /** Отправка на сервер; в create возвращает созданный вопрос (для загрузки вложений). */
   onSubmit: (payload: IQuestionSubmit, base: IQaQuestion | null) => Promise<IQaQuestionItem | void>;
   onDone: () => void;
@@ -64,6 +69,7 @@ export const QuestionForm: FC<IQuestionFormProps> = ({
   canEditExternal = true,
   allowParent = true,
   allowSubmit = true,
+  allowDirection = false,
   onSubmit,
   onDone,
   onCancel,
@@ -78,6 +84,7 @@ export const QuestionForm: FC<IQuestionFormProps> = ({
   const [queue, setQueue] = useState<IQueuedFile[]>([]);
   const [saving, setSaving] = useState(false);
   const [mine, setMine] = useState<string | null>(null);
+  const [direction, setDirection] = useState<QaDirection>('outgoing');
   const positions = useQaPositionSearch(tenderNumber);
 
   const set = <K extends keyof IQuestionFormValues>(key: K, value: IQuestionFormValues[K]) =>
@@ -155,7 +162,10 @@ export const QuestionForm: FC<IQuestionFormProps> = ({
     }
     setSaving(true);
     try {
-      const result = await onSubmit({ fields, submit }, base);
+      const result = await onSubmit(
+        mode === 'create' && allowDirection ? { fields, submit, direction } : { fields, submit },
+        base,
+      );
       if (mode === 'create' && result && queue.length) await uploadQueue(result.id);
       onDone();
     } catch (err) {
@@ -187,6 +197,15 @@ export const QuestionForm: FC<IQuestionFormProps> = ({
   return (
     <Form layout="vertical" className={styles.form}>
       {mine ? <ConflictMine text={mine} onDismiss={() => setMine(null)} /> : null}
+
+      {mode === 'create' && allowDirection ? (
+        <Form.Item label="Вид">
+          <Radio.Group value={direction} onChange={(e) => setDirection(e.target.value as QaDirection)}>
+            <Radio value="outgoing">Наш вопрос заказчику</Radio>
+            <Radio value="incoming">Доп. вопрос (от заказчика или другого участника)</Radio>
+          </Radio.Group>
+        </Form.Item>
+      ) : null}
 
       <Form.Item label="Вопрос" required>
         <Input.TextArea

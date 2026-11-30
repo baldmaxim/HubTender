@@ -86,7 +86,7 @@ func TestRealSample347QA(t *testing.T) {
 		}
 	}
 	extra := sheetByName(t, res, "Допвопросы")
-	if extra.Kind != SheetQA || !extra.DirectionRequired || extra.Direction != "" || extra.Questions != 0 || extra.SkippedTemplateRows != 1 {
+	if extra.Kind != SheetQA || extra.DirectionRequired || extra.Direction != DirIncoming || extra.Questions != 0 || extra.SkippedTemplateRows != 1 {
 		t.Errorf("Допвопросы: %+v", extra)
 	}
 	// Ключи уникальны.

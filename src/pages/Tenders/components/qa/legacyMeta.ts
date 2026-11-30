@@ -13,13 +13,13 @@ export type LegacyDirectionChoice = QaLegacyDirection | 'skip';
 
 export const LEGACY_DIRECTION_OPTIONS: { value: LegacyDirectionChoice; label: string }[] = [
   { value: 'outgoing', label: 'Наши вопросы заказчику' },
-  { value: 'incoming', label: 'Вопросы заказчика к нам' },
+  { value: 'incoming', label: 'Доп. вопросы (входящие)' },
   { value: 'skip', label: 'Не переносить' },
 ];
 
 export const LEGACY_DIRECTION_LABEL: Record<QaLegacyDirection, string> = {
   outgoing: 'Наши вопросы заказчику',
-  incoming: 'Вопросы заказчика к нам',
+  incoming: 'Доп. вопросы',
 };
 
 /** «2025-03-14» → «14.03.2025»; иное возвращается как есть. */

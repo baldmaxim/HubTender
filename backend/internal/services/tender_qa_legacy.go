@@ -263,8 +263,8 @@ func legacyDirections(res *qaxlsx.LegacyResult, chosen map[string]string) (map[s
 		switch sh.Kind {
 		case qaxlsx.SheetQA:
 			dir := sh.Direction
-			if sh.DirectionRequired {
-				dir = chosen[sh.Name]
+			if c := chosen[sh.Name]; c != "" {
+				dir = c
 			}
 			if dir == "" {
 				skipped = append(skipped, repository.QALegacySkippedSheet{Sheet: sh.Name, Reason: "Направление листа не выбрано"})

@@ -28,7 +28,7 @@ export const QuestionCards: FC<IQuestionCardsProps> = ({ items, onOpen }) => {
             <span className={styles.cardHead}>
               <strong>В-{q.seq}</strong>
               <Tag color={meta.color}>{meta.label}</Tag>
-              {q.direction === 'incoming' ? <Tag color="purple">От заказчика</Tag> : null}
+              {q.direction === 'incoming' ? <Tag color="purple">Доп. вопрос</Tag> : null}
               {q.accounted_in_calc ? (
                 <span className={styles.accounted}>
                   <CheckOutlined aria-hidden /> Учтено
