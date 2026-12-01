@@ -1,5 +1,5 @@
 import { FC, useRef } from 'react';
-import { App, Button, Checkbox } from 'antd';
+import { App, Button } from 'antd';
 import { CloseOutlined, PaperClipOutlined } from '@ant-design/icons';
 import { QueueThumb } from './QueueThumb';
 import { appendQueued, type IQueuedFile } from './qaFiles';
@@ -12,7 +12,7 @@ export type { IQueuedFile };
 interface IAttachmentQueueProps {
   value: IQueuedFile[];
   onChange: (next: IQueuedFile[]) => void;
-  /** list — список с флагом «Заказчику» (форма вопроса); thumbs — скрепка и миниатюры (строка добавления, ответ). */
+  /** list — список файлов (форма вопроса); thumbs — скрепка и миниатюры (строка добавления, ответ). */
   variant?: 'list' | 'thumbs';
   /** Флаг «Передать заказчику» у новых файлов. */
   external?: boolean;
@@ -82,14 +82,6 @@ export const AttachmentQueue: FC<IAttachmentQueueProps> = ({
               {item.file.name}
               <span className={styles.muted}> · {formatFileSize(item.file.size)}</span>
             </span>
-            <Checkbox
-              checked={item.external}
-              onChange={(e) =>
-                onChange(value.map((v) => (v.key === item.key ? { ...v, external: e.target.checked } : v)))
-              }
-            >
-              Заказчику
-            </Checkbox>
             <Button
               icon={<CloseOutlined />}
               aria-label={`Убрать ${item.file.name}`}

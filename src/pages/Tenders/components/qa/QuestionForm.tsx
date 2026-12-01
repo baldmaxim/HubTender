@@ -334,7 +334,7 @@ export const QuestionForm: FC<IQuestionFormProps> = ({
 
       {mode === 'create' ? (
         <Form.Item label="Вложения">
-          <AttachmentQueue value={queue} onChange={setQueue} />
+          <AttachmentQueue value={queue} onChange={setQueue} external />
         </Form.Item>
       ) : null}
 

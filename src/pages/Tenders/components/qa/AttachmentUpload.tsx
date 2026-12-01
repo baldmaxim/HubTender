@@ -1,5 +1,5 @@
 import { FC, RefObject, useRef, useState } from 'react';
-import { App, Button, Checkbox } from 'antd';
+import { App, Button } from 'antd';
 import { PaperClipOutlined } from '@ant-design/icons';
 import { getQaErrorInfo, uploadQaAttachment } from '../../../../lib/api/tenderQa';
 import type { QaAttachmentOwner } from '../../../../lib/api/tenderQa.types';
@@ -11,7 +11,7 @@ interface IAttachmentUploadProps {
   tenderNumber: string;
   ownerType: QaAttachmentOwner;
   ownerId: string;
-  /** Показывать «Передать заказчику» (только вложения вопросов). */
+  /** Вложение вопроса — всегда передаётся заказчику (is_external=true). */
   showExternal?: boolean;
   /** Контейнер, в котором Ctrl+V добавляет файл/скриншот; без него вставка выключена. */
   pasteScopeRef?: RefObject<HTMLElement>;
@@ -30,7 +30,6 @@ export const AttachmentUpload: FC<IAttachmentUploadProps> = ({
   const { message } = App.useApp();
   const inputRef = useRef<HTMLInputElement>(null);
   const fallbackRef = useRef<HTMLDivElement>(null);
-  const [external, setExternal] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const uploadFiles = async (files: File[]) => {
@@ -38,7 +37,7 @@ export const AttachmentUpload: FC<IAttachmentUploadProps> = ({
     let uploaded = 0;
     for (const file of files) {
       try {
-        await uploadQaAttachment(tenderNumber, { ownerType, ownerId, isExternal: external, file });
+        await uploadQaAttachment(tenderNumber, { ownerType, ownerId, isExternal: showExternal, file });
         uploaded += 1;
       } catch (err) {
         message.error(getQaErrorInfo(err).message);
@@ -72,11 +71,6 @@ export const AttachmentUpload: FC<IAttachmentUploadProps> = ({
       <Button icon={<PaperClipOutlined />} loading={busy} onClick={() => inputRef.current?.click()}>
         Добавить файл
       </Button>
-      {showExternal ? (
-        <Checkbox checked={external} onChange={(e) => setExternal(e.target.checked)}>
-          Передать заказчику
-        </Checkbox>
-      ) : null}
       {pasteScopeRef ? <span className={styles.muted}>или Ctrl+V — вставить скриншот</span> : null}
     </div>
   );

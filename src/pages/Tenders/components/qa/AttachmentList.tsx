@@ -66,7 +66,6 @@ export const AttachmentList: FC<IAttachmentListProps> = ({ tenderNumber, items, 
             <span className={styles.attachmentName}>
               {item.file_name}
               <span className={styles.muted}> · {formatFileSize(item.size_bytes)}</span>
-              {item.is_external ? <span className={styles.muted}> · для заказчика</span> : null}
             </span>
             <Button
               size="middle"
