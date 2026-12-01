@@ -283,10 +283,74 @@
   background: var(--qa-fill);
 }
 
-/* Решение — нейтральная плашка, чтобы зелёный ответ заказчика оставался главным акцентом. */
-.plateDecision {
-  border-left-color: var(--qa-muted, var(--qa-border));
-  background: var(--qa-fill);
+/* Решение СУ-10 — одна строка без плашки. Мобильные: подпись, поле, затем «Учтено» и кнопка-галочка. */
+.decisionRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--qa-border);
+}
+
+.decisionLabel {
+  grid-column: 1 / -1;
+  color: var(--qa-text);
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.decisionField {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.decisionCheck {
+  min-height: 44px;
+  align-items: center;
+}
+
+.decisionSave {
+  display: inline-flex;
+  justify-self: end;
+}
+
+.decisionSave :global(.ant-btn) {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.decisionNote {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+@media (min-width: 768px) {
+  .decisionRow {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: start;
+    gap: 8px 12px;
+  }
+
+  .decisionLabel {
+    grid-column: auto;
+    padding-top: 5px;
+  }
+
+  .decisionField {
+    grid-column: auto;
+  }
+
+  .decisionCheck,
+  .decisionSave :global(.ant-btn) {
+    min-height: 32px;
+  }
+
+  .decisionNote {
+    grid-column: 2 / -1;
+  }
 }
 
 .smallBtn {
