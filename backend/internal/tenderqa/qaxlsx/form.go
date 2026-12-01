@@ -34,7 +34,7 @@ const (
 	maxRowPoints       = 400.0 // предел высоты строки Excel — 409,5 pt
 	pxPerPoint         = 4.0 / 3.0
 	maxImageWidthPx    = 480.0
-	minImageScale      = 0.2
+	minImageWidthPx    = 150.0 // уже этого картинка нечитаема — уходит в список «Вложение»
 	imageGapPx         = 6.0
 )
 
@@ -238,6 +238,12 @@ func writeFormRow(f *excelize.File, sh string, r int, row FormRow, withNotes boo
 		}
 	}
 
+	return placePictures(f, sh, r, cell(3), text, pics, estimateTextPoints(CleanText(row.Answer))*charsPerLine/answerCharsPerLine)
+}
+
+// placePictures задаёт высоту строки (текст + картинки, не меньше otherPoints — высоты соседних колонок)
+// и кладёт картинки в ячейку picCell под текстом.
+func placePictures(f *excelize.File, sh string, r int, picCell, text string, pics []plannedPicture, otherPoints float64) error {
 	if len(pics) == 0 {
 		return nil
 	}
@@ -245,13 +251,13 @@ func writeFormRow(f *excelize.File, sh string, r int, row FormRow, withNotes boo
 	for _, p := range pics {
 		total += (p.heightPx + imageGapPx) / pxPerPoint
 	}
-	total = max(total, estimateTextPoints(CleanText(row.Answer))*charsPerLine/answerCharsPerLine)
+	total = max(total, otherPoints)
 	if err := f.SetRowHeight(sh, r, min(total+4, 409)); err != nil {
 		return err
 	}
 	offset := estimateTextPoints(text) * pxPerPoint
 	for _, p := range pics {
-		err := f.AddPictureFromBytes(sh, cell(3), &excelize.Picture{
+		err := f.AddPictureFromBytes(sh, picCell, &excelize.Picture{
 			Extension: p.ext,
 			File:      p.data,
 			Format: &excelize.GraphicOptions{
@@ -302,7 +308,8 @@ func planPictures(images []FormImage, textPoints float64) ([]plannedPicture, []s
 		if h := float64(cfg.Height) * scale; h > room {
 			scale = scale * room / h
 		}
-		if scale < minImageScale {
+		// Мелкая по природе картинка (иконка) остаётся картинкой; отбрасываем только ужатую до нечитаемой.
+		if scale*float64(cfg.Width) < min(minImageWidthPx, float64(cfg.Width))*0.999 {
 			extra = append(extra, name)
 			continue
 		}

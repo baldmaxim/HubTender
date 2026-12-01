@@ -13,9 +13,14 @@ func TestTenderQAIntegration_ManualAnswer(t *testing.T) {
 	q := f.createQuestion(f.alice, f.number, "Какая марка бетона плиты?", nil) // draft: ответ пришёл — вопрос был задан
 	path := f.base(f.number) + "/questions/" + q.ID + "/answers"
 
-	// Любой участник (не автор, не координатор) вносит ответ; не участник — 403.
+	// Ответ вносит только координатор; участник и не участник — 403, ответ не создаётся.
 	f.do(f.nobody, http.MethodPost, path, map[string]any{"text": "x"}).want(t, http.StatusForbidden)
-	resp := f.do(f.bob, http.MethodPost, path, map[string]any{"text": "  B30 W8 F150  "})
+	f.do(f.bob, http.MethodPost, path, map[string]any{"text": "x"}).want(t, http.StatusForbidden)
+	f.do(f.alice, http.MethodPost, path, map[string]any{"text": "x"}).want(t, http.StatusForbidden)
+	if n := f.countAnswers(f.number); n != 0 {
+		t.Fatalf("участник создал ответ: %d", n)
+	}
+	resp := f.do(f.coord, http.MethodPost, path, map[string]any{"text": "  B30 W8 F150  "})
 	resp.want(t, http.StatusCreated)
 	var a repository.QAAnswer
 	resp.data(t, &a)
@@ -63,11 +68,11 @@ func TestTenderQAIntegration_ManualAnswer(t *testing.T) {
 
 	// Пустой, пробельный, отсутствующий и слишком длинный текст — 422.
 	for _, body := range []map[string]any{{"text": ""}, {"text": "   \n "}, {}, {"text": strings.Repeat("я", 32001)}} {
-		f.do(f.bob, http.MethodPost, path, body).want(t, http.StatusUnprocessableEntity)
+		f.do(f.coord, http.MethodPost, path, body).want(t, http.StatusUnprocessableEntity)
 	}
-	f.do(f.bob, http.MethodPost, f.base(f.number)+"/questions/00000000-0000-4000-8000-0000000000aa/answers",
+	f.do(f.coord, http.MethodPost, f.base(f.number)+"/questions/00000000-0000-4000-8000-0000000000aa/answers",
 		map[string]any{"text": "x"}).want(t, http.StatusNotFound)
-	f.do(f.bob, http.MethodPost, f.base(f.otherNum)+"/questions/"+q.ID+"/answers",
+	f.do(f.coord, http.MethodPost, f.base(f.otherNum)+"/questions/"+q.ID+"/answers",
 		map[string]any{"text": "x"}).want(t, http.StatusNotFound)
 }
 
@@ -76,7 +81,7 @@ func TestTenderQAIntegration_ManualAnswerStatuses(t *testing.T) {
 	for _, st := range []string{"review", "ready", "sent", "partial"} {
 		q := f.createQuestion(f.alice, f.number, "Вопрос "+st, nil)
 		f.exec(`UPDATE public.tender_qa_questions SET status = $2 WHERE id = $1::uuid`, q.ID, st)
-		f.do(f.bob, http.MethodPost, f.base(f.number)+"/questions/"+q.ID+"/answers", map[string]any{"text": "Ответ"}).
+		f.do(f.coord, http.MethodPost, f.base(f.number)+"/questions/"+q.ID+"/answers", map[string]any{"text": "Ответ"}).
 			want(t, http.StatusCreated)
 		if got := f.questionStatus(f.number, q.ID); got != "answered" {
 			t.Fatalf("%s → %s, ожидался answered", st, got)
@@ -85,7 +90,7 @@ func TestTenderQAIntegration_ManualAnswerStatuses(t *testing.T) {
 	for _, st := range []string{"closed", "withdrawn"} {
 		q := f.createQuestion(f.alice, f.number, "Вопрос "+st, nil)
 		f.exec(`UPDATE public.tender_qa_questions SET status = $2 WHERE id = $1::uuid`, q.ID, st)
-		f.do(f.bob, http.MethodPost, f.base(f.number)+"/questions/"+q.ID+"/answers", map[string]any{"text": "Ответ"}).
+		f.do(f.coord, http.MethodPost, f.base(f.number)+"/questions/"+q.ID+"/answers", map[string]any{"text": "Ответ"}).
 			want(t, http.StatusUnprocessableEntity)
 		if got := f.questionStatus(f.number, q.ID); got != st {
 			t.Fatalf("%s изменился на %s", st, got)
@@ -93,7 +98,7 @@ func TestTenderQAIntegration_ManualAnswerStatuses(t *testing.T) {
 	}
 	// Вопрос заказчика ответа заказчика не получает.
 	in := f.createQuestion(f.alice, f.number, "Вопрос заказчика", map[string]any{"direction": "incoming"})
-	f.do(f.bob, http.MethodPost, f.base(f.number)+"/questions/"+in.ID+"/answers", map[string]any{"text": "Ответ"}).
+	f.do(f.coord, http.MethodPost, f.base(f.number)+"/questions/"+in.ID+"/answers", map[string]any{"text": "Ответ"}).
 		want(t, http.StatusUnprocessableEntity)
 	if n := f.countAnswers(f.number); n != 4 {
 		t.Fatalf("ответов в тендере: %d, ожидалось 4", n)

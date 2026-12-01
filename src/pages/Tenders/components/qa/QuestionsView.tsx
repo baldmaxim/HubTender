@@ -1,7 +1,7 @@
 import { FC, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App, Button } from 'antd';
 import type { MenuProps } from 'antd';
-import { ColumnWidthOutlined, DownloadOutlined, FilterOutlined } from '@ant-design/icons';
+import { ColumnWidthOutlined, DownloadOutlined } from '@ant-design/icons';
 import { useIsMobile } from '../../../../hooks/useIsMobile';
 import { runQaQuestionAction, updateQaDecision } from '../../../../lib/api/tenderQa';
 import type { IQaMe, IQaErrorInfo, IQaQuestionItem, IQaUser, QaQuestionAction } from '../../../../lib/api/tenderQa.types';
@@ -25,6 +25,7 @@ import {
   EMPTY_QUESTION_FILTERS,
   buildFilterOptions,
   countChips,
+  countExtraFilters,
   filterQuestions,
   hasExtraFilters,
   type IQuestionFilters,
@@ -181,7 +182,6 @@ export const QuestionsView: FC<IQuestionsViewProps> = ({
 
   const extraMenuItems: MenuProps['items'] = [
     { key: 'columns', icon: <ColumnWidthOutlined />, label: 'Настройка колонок', onClick: () => setColumnsOpen(true) },
-    { key: 'filters', icon: <FilterOutlined />, label: 'Фильтры…', onClick: () => setFiltersOpen(true) },
   ];
   // Без renderTools (не координатор): «Скачать форму для заказчика» доступна всем участникам.
   const defaultTools = isMobile ? (
@@ -208,6 +208,8 @@ export const QuestionsView: FC<IQuestionsViewProps> = ({
         onChange={changeFilters}
         counts={counts}
         extraActive={hasExtraFilters(filters)}
+        extraCount={countExtraFilters(filters)}
+        onOpenFilters={() => setFiltersOpen(true)}
         onResetExtra={() =>
           changeFilters({ ...EMPTY_QUESTION_FILTERS, query: filters.query, chip: filters.chip })
         }

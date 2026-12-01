@@ -187,11 +187,6 @@ export interface IQaAnswer {
   attachments: IQaAttachmentMeta[];
 }
 
-/** Тело ручного внесения ответа заказчика (POST …/questions/{id}/answers). */
-export interface IQaAnswerCreate {
-  text: string;
-}
-
 export interface IQaPackageItemSnapshot {
   form_no: number;
   external_id: string;

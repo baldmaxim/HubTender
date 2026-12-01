@@ -4,8 +4,6 @@
 
 import type {
   IQaAnchor,
-  IQaAnswer,
-  IQaAnswerCreate,
   IQaAttachmentMeta,
   IQaClarification,
   IQaClarificationFields,
@@ -195,19 +193,6 @@ export async function updateQaDecision(
     { method: 'PATCH', body: JSON.stringify({ ...patch, row_version: rowVersion }) },
   );
   return res.data;
-}
-
-/** Ручное внесение ответа заказчика (любой участник); статус вопроса меняет сервер. */
-export async function createQaAnswer(
-  number: string,
-  id: string,
-  payload: IQaAnswerCreate,
-): Promise<IQaAnswer> {
-  const res = await apiFetch<{ data: IQaAnswer }>(
-    `${base(number)}/questions/${encodeURIComponent(id)}/answers`,
-    { method: 'POST', body: JSON.stringify(payload) },
-  );
-  return { ...res.data, sources: res.data.sources ?? [], attachments: res.data.attachments ?? [] };
 }
 
 // ── Уточнения ──

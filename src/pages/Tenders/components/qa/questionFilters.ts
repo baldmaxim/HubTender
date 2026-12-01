@@ -84,7 +84,11 @@ export const countChips = (items: IQaQuestionItem[], f: IQuestionFilters): Recor
   return { all: count('all'), noAnswer: count('noAnswer'), answered: count('answered') };
 };
 
-/** Включены ли фильтры из «⋯ → Фильтры» (раздел, ответственный, пакет, вид, снятые). */
+/** Число активных фильтров окна «Фильтры»: раздел, ответственный, пакет, вид. */
+export const countExtraFilters = (f: IQuestionFilters): number =>
+  [f.section !== null, f.responsibleId !== null, f.packageId !== null, f.kind !== 'all'].filter(Boolean).length;
+
+/** Включены ли фильтры окна «Фильтры» (раздел, ответственный, пакет, вид, снятые). */
 export const hasExtraFilters = (f: IQuestionFilters): boolean =>
   f.section !== null ||
   f.responsibleId !== null ||

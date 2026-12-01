@@ -43,8 +43,6 @@ export const QuestionExpanded: FC<IQuestionExpandedProps> = ({ tenderNumber, que
   const current = card ?? question;
   const perms = getQuestionPermissions(current, me);
   const rowVersion = current.row_version;
-  const canAnswer =
-    current.direction === 'outgoing' && current.status !== 'closed' && current.status !== 'withdrawn';
 
   const handleSave = async (patch: IQaDecisionPatch, mineText: string): Promise<boolean> => {
     setBusy(true);
@@ -71,9 +69,7 @@ export const QuestionExpanded: FC<IQuestionExpandedProps> = ({ tenderNumber, que
       ) : card ? (
         <QuestionExpandedAnswer
           tenderNumber={tenderNumber}
-          questionId={card.id}
           answers={card.answers}
-          canAnswer={canAnswer}
           canDeleteAttachment={perms.canDeleteAttachment}
           refresh={refresh}
         />

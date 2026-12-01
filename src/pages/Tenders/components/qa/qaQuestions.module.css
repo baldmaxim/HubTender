@@ -80,7 +80,27 @@
   gap: 8px;
 }
 
+.chipsRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+/* Телефон: «Фильтры» — только иконка 44×44; подпись показывается с 768px. */
+.filtersBtn {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.filtersBtnText {
+  display: none;
+}
+
 .chipsWrap {
+  min-width: 0;
   max-width: 100%;
   overflow-x: auto;
   overscroll-behavior: contain;
@@ -283,10 +303,10 @@
   background: var(--qa-fill);
 }
 
-/* Решение СУ-10 — одна строка без плашки. Мобильные: подпись, поле, затем «Учтено» и кнопка-галочка. */
+/* Решение СУ-10 — одна строка без плашки. Мобильные: подпись, поле, затем кнопка-галочка. */
 .decisionRow {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -307,11 +327,6 @@
   min-width: 0;
 }
 
-.decisionCheck {
-  min-height: 44px;
-  align-items: center;
-}
-
 .decisionSave {
   display: inline-flex;
   justify-self: end;
@@ -328,8 +343,17 @@
 }
 
 @media (min-width: 768px) {
+  .filtersBtn {
+    min-width: 0;
+    min-height: 32px;
+  }
+
+  .filtersBtnText {
+    display: inline;
+  }
+
   .decisionRow {
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: start;
     gap: 8px 12px;
   }
@@ -343,7 +367,6 @@
     grid-column: auto;
   }
 
-  .decisionCheck,
   .decisionSave :global(.ant-btn) {
     min-height: 32px;
   }
@@ -351,23 +374,6 @@
   .decisionNote {
     grid-column: 2 / -1;
   }
-}
-
-.smallBtn {
-  min-width: 44px;
-}
-
-.actionsRow {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.answerForm {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
 }
 
 .earlier {

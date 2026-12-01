@@ -150,29 +150,27 @@ type QAFullFormFile struct {
 	Content []byte
 }
 
-// FullForm собирает полную форму «все вопросы и ответы» в шаблоне пакета (base-v1): исходящие вопросы
-// тендера кроме снятых, по seq; колонка «Ответ заказчика» — текущий ответ. Только чтение, доступно участнику.
-// Внутренние поля (решение СУ-10, внутренняя заметка) и внутренние вложения в форму не попадают.
+// FullForm собирает полную форму «все вопросы и ответы» (qaxlsx.BuildFullForm): исходящие вопросы
+// тендера кроме снятых, сгруппированные по дате направления; колонки: №, раздел/шифр/лист, вопрос,
+// «Ответ Заказчика» (текущий ответ), «Принятое решение» (decision_text). Только чтение, доступно участнику.
+// Внутренняя заметка в форму не попадает; вложения вопроса идут все, независимо от is_external.
 func (s *TenderQAService) FullForm(ctx context.Context, sess *QASession) (*QAFullFormFile, error) {
 	d, err := s.repo.FullFormData(ctx, sess.TenderNumber)
 	if err != nil {
 		return nil, err
 	}
-	in := qaxlsx.FormInput{
-		Title: d.Requisites.Title, ObjectAddress: d.Requisites.ObjectAddress, ClientName: d.Requisites.ClientName,
-		TenderNumber: d.TenderNumber, PackageDate: d.BuiltAt.In(qaMSK), IncludeNotes: true,
-	}
+	in := qaxlsx.FullFormInput{Title: d.Requisites.Title, ObjectAddress: d.Requisites.ObjectAddress}
 	for _, q := range d.Questions {
-		row := qaxlsx.FormRow{
-			FormNo: q.FormNo, ExternalID: q.ExternalID, Text: q.Text, Basis: q.Basis, Ref: qaFormRef(q.QAFormQuestion),
-			Note: q.ExternalNote, Answer: q.Answer,
+		row := qaxlsx.FullFormRow{
+			FormNo: q.FormNo, Ref: qaFormRef(q.QAFormQuestion), Text: q.Text, Note: q.ExternalNote,
+			Answer: q.Answer, Decision: q.Decision, SentOn: q.SentOn,
 		}
 		for _, a := range q.Attachments {
 			row.Images = append(row.Images, qaxlsx.FormImage{Name: a.Name, Data: a.Data, Ext: qaImageExt(a.Mime)})
 		}
 		in.Rows = append(in.Rows, row)
 	}
-	content, err := qaxlsx.BuildCustomerForm(in)
+	content, err := qaxlsx.BuildFullForm(in)
 	if err != nil {
 		return nil, err
 	}

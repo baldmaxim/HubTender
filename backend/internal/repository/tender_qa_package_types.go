@@ -129,7 +129,10 @@ type QAPackageDownload struct {
 // QAFullFormQuestion — вопрос полной формы: текущая версия и текущий ответ заказчика.
 type QAFullFormQuestion struct {
 	QAFormQuestion
-	Answer string
+	Answer   string
+	Decision string // принятое решение (decision_text вопроса)
+	// SentOn — дата направления (дата письма пакета, иначе момент отправки по МСК); nil — не направлен.
+	SentOn *time.Time
 }
 
 // QAFullFormData — данные полной формы для заказчика (только чтение, пакет не создаётся).

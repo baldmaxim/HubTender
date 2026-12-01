@@ -25,7 +25,7 @@ const KIND_OPTIONS: { value: QuestionKindFilter; label: string }[] = [
   { value: 'extra', label: 'Доп. вопросы' },
 ];
 
-/** «⋯ → Фильтры»: раздел, ответственный, пакет, вид, снятые вопросы. */
+/** Кнопка «Фильтры» тулбара: раздел, ответственный, пакет, вид, снятые вопросы. */
 export const QuestionFiltersModal: FC<IQuestionFiltersModalProps> = ({
   open,
   onClose,

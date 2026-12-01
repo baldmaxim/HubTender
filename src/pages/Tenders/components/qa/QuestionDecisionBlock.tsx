@@ -1,6 +1,6 @@
 import { FC, KeyboardEvent, useState } from 'react';
 import { CheckOutlined } from '@ant-design/icons';
-import { Button, Checkbox, Input, Tooltip } from 'antd';
+import { Button, Input, Tooltip } from 'antd';
 import type { IQaDecisionPatch, IQaQuestion } from '../../../../lib/api/tenderQa.types';
 import { useUnsavedField } from './hooks/useUnsavedGuard';
 import { formatDateTime } from './qaFormat';
@@ -16,7 +16,7 @@ interface IQuestionDecisionBlockProps {
 
 const norm = (v: string | null | undefined): string => (v ?? '').trim();
 
-/** «Решение СУ-10» (необязательное): одна строка — подпись, текст, «Учтено», кнопка-галочка сохранения. */
+/** «Решение СУ-10» (необязательное): одна строка — подпись, текст, кнопка-галочка сохранения; ниже автор и дата. */
 export const QuestionDecisionBlock: FC<IQuestionDecisionBlockProps> = ({
   question,
   canDecide,
@@ -24,21 +24,12 @@ export const QuestionDecisionBlock: FC<IQuestionDecisionBlockProps> = ({
   onSave,
 }) => {
   const [decision, setDecision] = useState(question.decision_text ?? '');
-  const [accounted, setAccounted] = useState(question.accounted_in_calc);
-  const [note, setNote] = useState(question.accounted_note ?? '');
 
   const patch: IQaDecisionPatch = {};
   if (norm(decision) !== norm(question.decision_text)) patch.decision_text = norm(decision) || null;
-  if (accounted !== question.accounted_in_calc) patch.accounted_in_calc = accounted;
-  if (norm(note) !== norm(question.accounted_note)) patch.accounted_note = norm(note) || null;
   const dirty = Object.keys(patch).length > 0;
 
-  const mine = [
-    patch.decision_text !== undefined ? `Решение СУ-10: ${decision}` : '',
-    patch.accounted_note !== undefined ? `Примечание к «Учтено»: ${note}` : '',
-  ]
-    .filter(Boolean)
-    .join('\n\n');
+  const mine = patch.decision_text !== undefined ? `Решение СУ-10: ${decision}` : '';
 
   const hasDecision = norm(decision) !== '';
 
@@ -48,8 +39,6 @@ export const QuestionDecisionBlock: FC<IQuestionDecisionBlockProps> = ({
     save: () => onSave(patch, mine),
     discard: () => {
       setDecision(question.decision_text ?? '');
-      setAccounted(question.accounted_in_calc);
-      setNote(question.accounted_note ?? '');
     },
   });
 
@@ -66,9 +55,7 @@ export const QuestionDecisionBlock: FC<IQuestionDecisionBlockProps> = ({
 
   return (
     <section className={styles.decisionRow}>
-      <Tooltip title={decisionMeta}>
-        <span className={styles.decisionLabel}>Решение СУ-10:</span>
-      </Tooltip>
+      <span className={styles.decisionLabel}>Решение СУ-10:</span>
       <div className={styles.decisionField}>
         <Input.TextArea
           value={decision}
@@ -82,16 +69,6 @@ export const QuestionDecisionBlock: FC<IQuestionDecisionBlockProps> = ({
           aria-label="Решение СУ-10"
         />
       </div>
-      <Checkbox
-        className={styles.decisionCheck}
-        checked={accounted}
-        disabled={!canDecide}
-        title="Учтено в расчёте"
-        aria-label="Учтено в расчёте"
-        onChange={(e) => setAccounted(e.target.checked)}
-      >
-        Учтено
-      </Checkbox>
       {canDecide ? (
         <Tooltip title="Сохранить решение (Ctrl+Enter)">
           <span className={styles.decisionSave}>
@@ -106,6 +83,7 @@ export const QuestionDecisionBlock: FC<IQuestionDecisionBlockProps> = ({
           </span>
         </Tooltip>
       ) : null}
+      {decisionMeta ? <div className={`${styles.meta} ${styles.decisionNote}`}>{decisionMeta}</div> : null}
       {question.acknowledged && !hasDecision ? (
         <div className={`${styles.meta} ${styles.decisionNote}`}>Принято к сведению</div>
       ) : null}
