@@ -451,7 +451,7 @@ func (e *evaluator) checkDerivedConsistency() {
 		}
 	}
 
-	// 20. cached_grand_total vs decimal-ядро (materialized commercial + insurance).
+	// 20. cached_grand_total vs decimal-ядро (materialized commercial + insurance + ЗОС).
 	e.checkCachedGrandTotal()
 }
 
@@ -478,6 +478,7 @@ func (e *evaluator) checkCachedGrandTotal() {
 		CommercialMaterialTotal: ins.CommercialMaterialTotalText,
 		CommercialWorkTotal:     ins.CommercialWorkTotalText,
 		InsuranceTotalDecimal:   insText,
+		ZosTotalDecimal:         ins.ZosAmount,
 	})
 	if err != nil {
 		return

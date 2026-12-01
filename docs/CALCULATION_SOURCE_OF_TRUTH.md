@@ -683,7 +683,17 @@ pipeline на общих fixtures).
 ## 7h. cached_grand_total — единственная формула в calc (этап 0.1.2.4a / 0.1.2.4a.1)
 
 1. **Семантика:** `cached_grand_total = round2dec(Σ(total_commercial_material_cost
-   + total_commercial_work_cost) + текущее страхование тендера)`. Входы —
+   + total_commercial_work_cost) + текущее страхование тендера + ЗОС тендера)`,
+   где ЗОС — `tender_insurance.zos_amount` («Содействие Генподрядчика Заказчику
+   в получении ЗОС», вводится вручную на странице «Страхование от судимостей»,
+   ≥ 0, нет строки → 0). ЗОС входит в итог ровно один раз скаляром, как
+   страхование (`CachedTenderGrandTotalInput.ZosTotalDecimal`, `numeric::text`;
+   пустая строка = «0»; отрицательная/битая → typed
+   `INVALID_CACHED_GRAND_TOTAL_INPUT`, поле `zos_total`). Флаги
+   `distribute_to_rows` и `zos_distribute_to_rows` гейтят ТОЛЬКО разнесение
+   суммы по строкам заказчика и на `cached_grand_total` не влияют — ядро их не
+   читает. Проверка качества №20 (`CACHED_GRAND_TOTAL_MISMATCH`) пересчитывает
+   итог тем же ядром, включая ЗОС. Входы —
    materialized server-generated commercial values; insurance — ровно один раз
    через единое ядро `insuranceTotalRat` (`calc/money_decimal.go`; decimal-API
    `CalculateInsuranceTotalDecimal` для авторитетного пути, float-API
@@ -713,7 +723,7 @@ pipeline на общих fixtures).
    (отдельный путь, разбор в 0.1.2.4b; помечен комментарием).
 4. **Один writer:** `repository.RecalculateTenderGrandTotalTx(ctx, Querier,
    tenderID)` — один aggregate-запрос по BOQ (material/work раздельно,
-   `SUM(...)::text` — без float64), один запрос insurance (`::text`), calc,
+   `SUM(...)::text` — без float64), один запрос insurance (`::text`, в нём же `zos_amount`), calc,
    один UPDATE уже округлённой канонической decimal-строки
    (`$1::numeric`, string-bind — без SQL ROUND и повторного округления),
    RowsAffected==1 (typed CACHED_GRAND_TOTAL_TENDER_NOT_FOUND /

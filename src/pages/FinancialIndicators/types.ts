@@ -148,6 +148,8 @@ export interface FinancialCalcResult {
   baseForSubcontractProfit: number;
   profitSubcontractCost: number;
   insuranceCost: number;
+  // ЗОС («Содействие Генподрядчика Заказчику в получении ЗОС») — сумма вручную, 0 если не задана.
+  zosCost: number;
   grandTotalBeforeVAT: number;
   vatCost: number;
   grandTotal: number;

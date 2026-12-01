@@ -22,6 +22,7 @@ export const computeIndicatorsNewScheme = (
   totals: DirectCostTotals,
   ns: INewSchemeCoefficients,
   insuranceCost: number,
+  zosCost = 0,
 ): FinancialCalcResult => {
   const rows: Record<NewSchemeRowKey, number> = {
     growthSubWorks: 0,
@@ -59,6 +60,8 @@ export const computeIndicatorsNewScheme = (
 
   // Страхование — отдельная строка той суммой, что пришла, без НДС.
   const insurance = insuranceCost;
+  // ЗОС — отдельная строка той суммой, что пришла, без НДС (как страхование).
+  const zos = zosCost;
 
   const totalCostGrowth = rows.growthSubWorks + rows.growthSubMaterials;
   const grandTotal =
@@ -69,7 +72,8 @@ export const computeIndicatorsNewScheme = (
     rows.vat +
     rows.profit +
     rows.other +
-    insurance;
+    insurance +
+    zos;
 
   // «В том числе НДС» (строка 18 графиков) — сумма приращений шагов НДС цепочек.
   const vatCost = rows.vat;
@@ -106,6 +110,7 @@ export const computeIndicatorsNewScheme = (
     baseForSubcontractProfit: 0,
     profitSubcontractCost: rows.profit,
     insuranceCost: insurance,
+    zosCost: zos,
     grandTotalBeforeVAT,
     vatCost,
     grandTotal,

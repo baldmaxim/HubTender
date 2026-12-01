@@ -190,6 +190,7 @@ export const buildTableRows = (
     keep(14, { calc_key: 'profit', coeff_pct: coeffs.profitOwnForcesCoeff }),
     keep(15, { calc_key: 'profit_sub', coeff_pct: coeffs.profitSubcontractCoeff }),
     keep(16, { indicator_name: 'Страхование от судимостей, 3% от продаваемых помещений', calc_key: 'insurance' }),
+    keep(19, { indicator_name: 'Содействие Генподрядчика Заказчику в получении ЗОС', calc_key: 'zos' }),
     keep(17, { indicator_name: 'ИТОГО стоимость по КП, в т.ч.', calc_key: 'total' }),
 
     mk({ name: 'Работы', total: worksRow, calc_key: 'row_works' }),

@@ -159,6 +159,7 @@ type SnapshotInsurance struct {
 	JudicialPct, TotalPct                                string
 	AptPriceM2, AptArea, ParkingPriceM2, ParkingArea     string
 	StoragePriceM2, StorageArea                          string
+	ZosAmount                                            string // tender_insurance.zos_amount::text; "" = 0
 	CommercialMaterialTotalText, CommercialWorkTotalText string // SUM(...)::text
 }
 

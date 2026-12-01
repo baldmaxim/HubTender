@@ -30,6 +30,10 @@ interface CommerceTableProps {
   insuranceTotal?: number;
   /** Флаг «Распределить во все строки». false → доля страхования по строкам = 0. */
   distributeToRows?: boolean;
+  /** ЗОС («Содействие ГП в получении ЗОС») — уже с учётом флага (0 → не показывается). */
+  zosTotal?: number;
+  /** Флаг ЗОС «Распределить во все строки». false → доля ЗОС по строкам = 0. */
+  zosDistributeToRows?: boolean;
   /** Для ландшафтного оверлея: без внутреннего скролла и виртуализации (вписывается масштабом). */
   fitToScreen?: boolean;
 }
@@ -41,6 +45,8 @@ export default function CommerceTable({
   referenceTotal,
   insuranceTotal = 0,
   distributeToRows = true,
+  zosTotal = 0,
+  zosDistributeToRows = true,
   fitToScreen = false,
 }: CommerceTableProps) {
   const [tableScrollY, setTableScrollY] = useState(getTableScrollY);
@@ -59,8 +65,8 @@ export default function CommerceTable({
   }, []);
 
   const summary = useMemo(
-    () => computeCommerceTotals(positions, insuranceTotal, referenceTotal),
-    [insuranceTotal, positions, referenceTotal],
+    () => computeCommerceTotals(positions, insuranceTotal, referenceTotal, zosTotal),
+    [insuranceTotal, positions, referenceTotal, zosTotal],
   );
 
   // Доля страхования на позицию.
@@ -76,6 +82,15 @@ export default function CommerceTable({
     // Отрицательные позиции страхование не получают: вес = max(0, работы).
     return summary.totalWorksPositive > 0
       ? insuranceTotal * (Math.max(0, pos.work_cost_total || 0) / summary.totalWorksPositive)
+      : 0;
+  };
+
+  // Доля ЗОС на позицию — зеркало insShare, но под своим флагом.
+  const zosShare = (pos: PositionWithCommercialCost) => {
+    if (!zosDistributeToRows) return 0;
+    if (pos.zos_share != null) return pos.zos_share;
+    return summary.totalWorksPositive > 0
+      ? zosTotal * (Math.max(0, pos.work_cost_total || 0) / summary.totalWorksPositive)
       : 0;
   };
 
@@ -192,7 +207,7 @@ export default function CommerceTable({
       align: 'right',
       render: (_, record) => {
         if (!record.manual_volume || record.manual_volume === 0) return '-';
-        const perUnitWork = ((record.work_cost_total || 0) + insShare(record)) / record.manual_volume;
+        const perUnitWork = ((record.work_cost_total || 0) + insShare(record) + zosShare(record)) / record.manual_volume;
         return (
           <Text type="secondary" style={{ color: '#52c41a' }}>
             {formatCommercialCost(perUnitWork)}
@@ -235,8 +250,8 @@ export default function CommerceTable({
       width: 160,
       align: 'right',
       render: (_, record) => {
-        const workCost = (record.work_cost_total || 0) + insShare(record);
-        const total = (record.commercial_total || 0) + insShare(record);
+        const workCost = (record.work_cost_total || 0) + insShare(record) + zosShare(record);
+        const total = (record.commercial_total || 0) + insShare(record) + zosShare(record);
         const percentage = total !== 0 ? ((workCost / total) * 100).toFixed(1) : '0.0';
 
         return (
@@ -256,7 +271,7 @@ export default function CommerceTable({
       align: 'right',
       render: (_, record) => (
         <Text strong style={{ color: '#52c41a' }}>
-          {formatCommercialCost((record.commercial_total || 0) + insShare(record))}
+          {formatCommercialCost((record.commercial_total || 0) + insShare(record) + zosShare(record))}
         </Text>
       ),
     },
@@ -348,6 +363,23 @@ export default function CommerceTable({
                 <Table.Summary.Cell index={8} align="right">
                   <Text strong style={{ color: '#10b981' }}>
                     {formatCommercialCost(insuranceTotal)}
+                  </Text>
+                </Table.Summary.Cell>
+                <Table.Summary.Cell index={9} />
+                {showNote && <Table.Summary.Cell index={10} />}
+              </Table.Summary.Row>
+            )}
+            {zosTotal > 0 && (
+              <Table.Summary.Row style={{ background: 'rgba(16,185,129,0.08)' }}>
+                <Table.Summary.Cell index={0} colSpan={7}>
+                  <Text strong style={{ color: '#10b981' }}>в т.ч. Содействие Генподрядчика Заказчику в получении ЗОС:</Text>
+                </Table.Summary.Cell>
+                <Table.Summary.Cell index={7} align="right">
+                  <Text strong style={{ color: '#10b981' }} />
+                </Table.Summary.Cell>
+                <Table.Summary.Cell index={8} align="right">
+                  <Text strong style={{ color: '#10b981' }}>
+                    {formatCommercialCost(zosTotal)}
                   </Text>
                 </Table.Summary.Cell>
                 <Table.Summary.Cell index={9} />

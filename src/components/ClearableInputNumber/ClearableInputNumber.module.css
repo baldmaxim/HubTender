@@ -1,0 +1,51 @@
+.wrap {
+  position: relative;
+  width: 100%;
+}
+
+/* 16px — на обёртке antd: на сам <input> правило не срабатывает (шрифт наследуется),
+   а при шрифте < 16px iOS Safari зумит страницу при фокусе. */
+.field {
+  width: 100%;
+  font-size: 16px;
+}
+
+/* Текст не заходит под крестик. */
+.field :global(.ant-input-number-input) {
+  padding-right: 44px;
+}
+
+/* Тап-цель 44x44; цвет — от текста темы (currentColor), без хардкода. */
+.clear {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 14px;
+  opacity: 0.45;
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition: opacity 0.2s ease-out;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.clear:hover,
+.clear:focus-visible {
+  opacity: 0.85;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clear {
+    transition: none;
+  }
+}

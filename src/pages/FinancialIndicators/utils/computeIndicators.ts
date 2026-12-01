@@ -10,9 +10,9 @@ import { computeIndicatorsNewScheme } from './computeIndicatorsNewScheme';
  * изменений логики; console.log — намеренные кросс-чеки (глушатся `quiet`).
  *
  * ВАЖНО — на это свойство опирается механизм снижения (discount/):
- * расчёт ЛИНЕЕН и ОДНОРОДЕН по полям `totals` и по `insuranceCost`. Каждый шаг —
+ * расчёт ЛИНЕЕН и ОДНОРОДЕН по полям `totals` и по `insuranceCost` / `zosCost`. Каждый шаг —
  * умножение на процент и сложение, свободного члена нет, поэтому
- *   grandTotal(a·totals) = a · grandTotal(totals)   при insuranceCost = 0
+ *   grandTotal(a·totals) = a · grandTotal(totals)   при insuranceCost = 0 и zosCost = 0
  * и вклад любой подвыборки прямых затрат считается тем же вызовом. Если сюда
  * когда-нибудь добавят нелинейный шаг (округление, min/max, ступенчатую шкалу) —
  * снижение начнёт «недоливать» до введённой суммы, см.
@@ -25,11 +25,13 @@ export const computeIndicators = (
   // Расчёт вызывается не только один раз на тендер: механизм снижения гоняет
   // его на «пробных» векторах прямых затрат. Логи там — мусор на десятки тысяч
   // строк и заметная просадка с открытым DevTools, поэтому глушим.
-  options?: { quiet?: boolean },
+  // zosCost — сумма ЗОС (вручную со страницы «Страхование от судимостей»); без неё 0.
+  options?: { quiet?: boolean; zosCost?: number },
 ): FinancialCalcResult => {
+  const zosCost = options?.zosCost ?? 0;
   // Тактика нового списка процентов — расчёт по цепочкам тактики (отдельный файл).
   if (coeffs.scheme === 'new' && coeffs.newScheme) {
-    return computeIndicatorsNewScheme(totals, coeffs.newScheme, insuranceCost);
+    return computeIndicatorsNewScheme(totals, coeffs.newScheme, insuranceCost, zosCost);
   }
   const quiet = options?.quiet === true;
   const {
@@ -134,7 +136,8 @@ export const computeIndicators = (
                     generalCostsCost +
                     profitOwnForcesCost +
                     profitSubcontractCost +
-                    insuranceCost;
+                    insuranceCost +
+                    zosCost;
 
   // Условный расчет НДС в зависимости от наличия НДС в конструкторе наценок
   let vatCost: number;
@@ -224,6 +227,7 @@ export const computeIndicators = (
     baseForSubcontractProfit,
     profitSubcontractCost,
     insuranceCost,
+    zosCost,
     grandTotalBeforeVAT,
     vatCost,
     grandTotal,

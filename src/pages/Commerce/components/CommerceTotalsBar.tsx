@@ -12,6 +12,7 @@ const { Text } = Typography;
 interface CommerceTotalsBarProps {
   totals: CommerceTotals;
   insuranceTotal: number;
+  zosTotal?: number;
 }
 
 interface Cell {
@@ -21,7 +22,7 @@ interface Cell {
   strong?: boolean;
 }
 
-const CommerceTotalsBar: React.FC<CommerceTotalsBarProps> = ({ totals, insuranceTotal }) => {
+const CommerceTotalsBar: React.FC<CommerceTotalsBarProps> = ({ totals, insuranceTotal, zosTotal = 0 }) => {
   const cells: Cell[] = [
     {
       label: 'Базовая',
@@ -35,6 +36,9 @@ const CommerceTotalsBar: React.FC<CommerceTotalsBarProps> = ({ totals, insurance
   ];
   if (insuranceTotal > 0) {
     cells.push({ label: 'Страх.', value: formatCommercialCost(insuranceTotal), color: '#10b981' });
+  }
+  if (zosTotal > 0) {
+    cells.push({ label: 'ЗОС', value: formatCommercialCost(zosTotal), color: '#10b981' });
   }
 
   return (

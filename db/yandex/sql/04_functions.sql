@@ -2115,12 +2115,12 @@ begin
   insert into public.tender_insurance (
     tender_id, judicial_pct, total_pct, apt_price_m2, apt_area,
     parking_price_m2, parking_area, storage_price_m2, storage_area,
-    distribute_to_rows
+    distribute_to_rows, zos_amount, zos_distribute_to_rows
   )
   select
     v_new.id, judicial_pct, total_pct, apt_price_m2, apt_area,
     parking_price_m2, parking_area, storage_price_m2, storage_area,
-    distribute_to_rows
+    distribute_to_rows, zos_amount, zos_distribute_to_rows
   from public.tender_insurance
   where tender_id = p_source_tender_id
   on conflict (tender_id) do nothing;

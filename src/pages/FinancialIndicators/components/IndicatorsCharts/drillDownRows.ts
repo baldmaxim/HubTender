@@ -1,5 +1,6 @@
 import type { IndicatorRow } from '../../hooks/useFinancialData';
 import type { DrillDownLevel, SummaryTableRow } from './types';
+import { isMarkupRowNumber } from '../../utils/markupRows';
 
 // Проверка, доступна ли детализация для данного показателя
 export const hasDetailedBreakdown = (rowNumber: number): boolean => {
@@ -23,7 +24,7 @@ export const getSummaryTableData = (
     const directCosts = data.filter(d => !d.is_header && !d.is_total && d.row_number >= 2 && d.row_number <= 7)
       .reduce((sum, d) => sum + (d.total_cost || 0), 0);
 
-    const markups = data.filter(d => !d.is_header && !d.is_total && d.row_number >= 8 && d.row_number <= 16)
+    const markups = data.filter(d => !d.is_header && !d.is_total && isMarkupRowNumber(d.row_number))
       .reduce((sum, d) => sum + (d.total_cost || 0), 0);
 
     return [
@@ -58,8 +59,7 @@ export const getSummaryTableData = (
     const markupsData = data.filter(d =>
       !d.is_header &&
       !d.is_total &&
-      d.row_number >= 8 &&
-      d.row_number <= 16
+      isMarkupRowNumber(d.row_number)
     );
 
     // Объединяем строки прибыли
@@ -87,7 +87,7 @@ export const getSummaryTableData = (
         if (d.row_number === 11) return combinedOOZ;
         return d;
       })
-      .filter(d => d && (d.total_cost || 0) !== 0); // Скрываем нулевое страхование
+      .filter(d => d && (d.total_cost || 0) !== 0); // Скрываем нулевое страхование и нулевой ЗОС
 
     return filteredMarkups.map((d, idx) => ({
       key: idx,

@@ -90,19 +90,21 @@ func RecalculateTenderGrandTotalTx(
 	// 2. Insurance configuration as exact decimal strings → calc kernel
 	//    (the formula is NOT duplicated here or in SQL).
 	var ins calc.InsuranceDecimalInput
+	zosAmount := "0" // нет строки tender_insurance → ЗОС = 0
 	haveInsurance := true
 	err = q.QueryRow(ctx, `
 		SELECT COALESCE(judicial_pct, 0)::text, COALESCE(total_pct, 0)::text,
 		       COALESCE(apt_price_m2, 0)::text, COALESCE(apt_area, 0)::text,
 		       COALESCE(parking_price_m2, 0)::text, COALESCE(parking_area, 0)::text,
-		       COALESCE(storage_price_m2, 0)::text, COALESCE(storage_area, 0)::text
+		       COALESCE(storage_price_m2, 0)::text, COALESCE(storage_area, 0)::text,
+		       COALESCE(zos_amount, 0)::text
 		FROM public.tender_insurance
 		WHERE tender_id = $1::uuid
 		LIMIT 1
 	`, tenderID).Scan(&ins.JudicialPct, &ins.TotalPct,
 		&ins.AptPriceM2, &ins.AptArea,
 		&ins.ParkingPriceM2, &ins.ParkingArea,
-		&ins.StoragePriceM2, &ins.StorageArea)
+		&ins.StoragePriceM2, &ins.StorageArea, &zosAmount)
 	if err != nil {
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return nil, fmt.Errorf("recalcTenderGrandTotalTx: insurance: %w", err)
@@ -130,6 +132,7 @@ func RecalculateTenderGrandTotalTx(
 		CommercialMaterialTotal: materialTotal,
 		CommercialWorkTotal:     workTotal,
 		InsuranceTotalDecimal:   insuranceDecimal,
+		ZosTotalDecimal:         zosAmount,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("recalcTenderGrandTotalTx: tender %s: %w", tenderID, err)

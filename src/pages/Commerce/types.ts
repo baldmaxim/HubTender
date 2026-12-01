@@ -17,6 +17,8 @@ export interface PositionWithCommercialCost extends ClientPosition {
   // Если у тендера нет снимка для текущей тактики — оба поля undefined и Commerce
   // считает страхование по сырым work_cost_total как и раньше (live-calc fallback).
   insurance_share?: number;
+  // Доля «Содействия ГП в получении ЗОС» (из prepared-проекции сервера, если она её прислала).
+  zos_share?: number;
   from_redistribution?: boolean;
 }
 

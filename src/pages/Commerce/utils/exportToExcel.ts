@@ -14,7 +14,9 @@ export function exportCommerceToExcel(
   positions: PositionWithCommercialCost[],
   selectedTender: Tender | undefined,
   insuranceTotal: number = 0,
-  distributeToRows: boolean = true
+  distributeToRows: boolean = true,
+  zosTotal: number = 0,
+  zosDistributeToRows: boolean = true,
 ) {
   if (positions.length === 0) {
     message.warning('Нет данных для экспорта');
@@ -48,6 +50,15 @@ export function exportCommerceToExcel(
       : 0;
   };
 
+  // ЗОС разносится так же, как страхование, но под своим флагом.
+  const getZosShare = (pos: PositionWithCommercialCost) => {
+    if (!zosDistributeToRows) return 0;
+    if (pos.zos_share != null) return pos.zos_share;
+    return totalWorksBase > 0
+      ? zosTotal * (Math.max(0, pos.work_cost_total ?? 0) / totalWorksBase)
+      : 0;
+  };
+
   // Заголовки колонок
   const headers = [
     'Номер раздела',
@@ -72,13 +83,14 @@ export function exportCommerceToExcel(
   const rowsWithMeta = positions.map((pos, index) => {
     const isLeaf = isLeafPosition(index);
     const insuranceShare = getInsuranceShare(pos);
+    const zosShare = getZosShare(pos);
     const itemNo = (pos.item_no || '').trim();
     const gpVolume = pos.manual_volume || 0;
     const clientVolume = pos.volume || 0;
     const volumesMatch = gpVolume === clientVolume && gpVolume > 0;
 
     const materialCostTotal = pos.material_cost_total ?? 0;
-    const workCostTotal = (pos.work_cost_total ?? 0) + insuranceShare;
+    const workCostTotal = (pos.work_cost_total ?? 0) + insuranceShare + zosShare;
     const materialUnitPrice = gpVolume > 0 ? Math.round(materialCostTotal / gpVolume * 100) / 100 : 0;
     const workUnitPrice = gpVolume > 0 ? Math.round(workCostTotal / gpVolume * 100) / 100 : 0;
 
@@ -126,7 +138,7 @@ export function exportCommerceToExcel(
   // Рассчитываем итоги
   const totalBase = positions.reduce((sum, pos) => sum + (pos.base_total || 0), 0);
   const totalMaterials = positions.reduce((sum, pos) => sum + (pos.material_cost_total ?? 0), 0);
-  const totalWorks = positions.reduce((sum, pos) => sum + (pos.work_cost_total ?? 0), 0) + insuranceTotal;
+  const totalWorks = positions.reduce((sum, pos) => sum + (pos.work_cost_total ?? 0), 0) + insuranceTotal + zosTotal;
   const totalCommercial = totalMaterials + totalWorks;
   const totalGpVolume = positions.reduce((sum, pos) => sum + (pos.manual_volume || 0), 0);
   const totalClientVolume = positions.reduce((sum, pos) => sum + (pos.volume || 0), 0);

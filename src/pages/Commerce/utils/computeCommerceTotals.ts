@@ -8,7 +8,7 @@ export interface CommerceTotals {
   totalBase: number;
   totalMaterials: number;
   totalWorks: number;
-  /** Σ max(0, работы по позиции) — база фолбэк-разноса страхования по строкам. */
+  /** Σ max(0, работы по позиции) — база фолбэк-разноса страхования и ЗОС по строкам. */
   totalWorksPositive: number;
   totalWorksWithIns: number;
   totalCommercial: number;
@@ -23,6 +23,7 @@ export function computeCommerceTotals(
   positions: PositionWithCommercialCost[],
   insuranceTotal: number,
   referenceTotal: number,
+  zosTotal: number = 0,
 ): CommerceTotals {
   let totalBase = 0;
   let totalMaterials = 0;
@@ -38,8 +39,8 @@ export function computeCommerceTotals(
     totalCommercial += position.commercial_total || 0;
   }
 
-  const totalWorksWithIns = totalWorks + insuranceTotal;
-  const totalCommercialWithIns = totalCommercial + insuranceTotal;
+  const totalWorksWithIns = totalWorks + insuranceTotal + zosTotal;
+  const totalCommercialWithIns = totalCommercial + insuranceTotal + zosTotal;
 
   return {
     totalBase,

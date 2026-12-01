@@ -5,7 +5,8 @@
 //
 //		cached_grand_total =
 //		    round2dec( Σ(total_commercial_material_cost + total_commercial_work_cost)
-//		               + current tender insurance total )
+//		               + current tender insurance total
+//		               + tender ZOS amount (tender_insurance.zos_amount) )
 //
 //	  - commercial material/work totals are SIGNED (a row with a negative unit
 //	    price yields negative commercial cost); insurance stays non-negative;
@@ -14,6 +15,11 @@
 //	    authoritative money representation on this path;
 //	  - insurance is added exactly once (the shared insuranceTotalRat kernel —
 //	    the same formula the float compatibility API delegates to);
+//	  - ZOS («Содействие Генподрядчика Заказчику в получении ЗОС») — вводимая
+//	    вручную неотрицательная сумма, добавляется ровно один раз как скаляр
+//	    (как страхование). Флаги разнесения (distribute_to_rows /
+//	    zos_distribute_to_rows) здесь НЕ читаются: они гейтят только разнесение
+//	    по строкам и на итог не влияют;
 //	  - redistribution prepared values / position adjustments are NOT part of
 //	    this total; markup/VAT are already inside the materialized commercial
 //	    values and are never re-applied here;
@@ -43,6 +49,11 @@ type CachedTenderGrandTotalInput struct {
 	// ("0" when the tender has no insurance row). Kept as a string so the
 	// input stays plain data; parsed exactly, never through float64.
 	InsuranceTotalDecimal string
+	// ZosTotalDecimal — exact decimal string of the ZOS amount
+	// (tender_insurance.zos_amount::text). Optional addend: empty string means
+	// "0" (no ZOS), so legacy literals stay valid. Otherwise parsed exactly as a
+	// non-negative decimal, like insurance.
+	ZosTotalDecimal string
 }
 
 // CachedTenderGrandTotalResult — the total plus a traceable breakdown.
@@ -56,6 +67,7 @@ type CachedTenderGrandTotalResult struct {
 	CommercialWorkTotal     float64
 	CommercialTotal         float64
 	InsuranceTotal          float64
+	ZosTotal                float64
 	BeforeRounding          float64
 	RoundedTotal            float64
 	RoundingAdjustment      float64
@@ -99,8 +111,20 @@ func CalculateCachedTenderGrandTotal(in CachedTenderGrandTotalInput) (*CachedTen
 		return nil, err
 	}
 
+	// ЗОС — необязательное слагаемое: пустая строка = "0"; иначе строго
+	// неотрицательное decimal, как страхование.
+	zosText := in.ZosTotalDecimal
+	if zosText == "" {
+		zosText = "0"
+	}
+	zos, err := parseTotalInput("zos_total", zosText, false)
+	if err != nil {
+		return nil, err
+	}
+
 	commercial := new(big.Rat).Add(material, work)
 	before := new(big.Rat).Add(commercial, insurance) // insurance exactly once
+	before.Add(before, zos)                           // ZOS exactly once
 	rounded := RoundMoney2Decimal(before)             // rounding exactly once, decimal half away from zero
 	adjustment := new(big.Rat).Sub(rounded, before)
 
@@ -109,6 +133,7 @@ func CalculateCachedTenderGrandTotal(in CachedTenderGrandTotalInput) (*CachedTen
 		CommercialWorkTotal:     ratToFloat(work),
 		CommercialTotal:         ratToFloat(commercial),
 		InsuranceTotal:          ratToFloat(insurance),
+		ZosTotal:                ratToFloat(zos),
 		BeforeRounding:          ratToFloat(before),
 		RoundedTotal:            ratToFloat(rounded),
 		RoundingAdjustment:      ratToFloat(adjustment),

@@ -34,7 +34,7 @@ export const LITERAL_BASE = new Set(['growth_sub_work', 'growth_sub_mat']);
 
 // Слагаемые «Прямых затрат» и ИТОГО (calc_key в порядке строк buildTableRows).
 const DIRECT_PARTS = ['subcontract_work', 'subcontract_mat', 'work_su10', 'materials_su10', 'reserve', 'mechanization', 'mvp', 'warranty'];
-const TOTAL_PARTS = [...DIRECT_PARTS, 'coef16', 'growth_work', 'growth_mat', 'growth_sub_work', 'growth_sub_mat', 'unforeseeable', 'ooz', 'ooz_sub', 'ofz', 'vat', 'profit', 'profit_sub', 'insurance'];
+const TOTAL_PARTS = [...DIRECT_PARTS, 'coef16', 'growth_work', 'growth_mat', 'growth_sub_work', 'growth_sub_mat', 'unforeseeable', 'ooz', 'ooz_sub', 'ofz', 'vat', 'profit', 'profit_sub', 'insurance', 'zos'];
 
 // Диапазон F{первая}:F{последняя} по присутствующим строкам группы. Нулевые строки
 // из таблицы убраны (buildTableRows), порядок сохранён — оставшиеся идут подряд.
@@ -76,7 +76,7 @@ const nameRightAligned = (row: IndicatorRow): boolean =>
 // Стиль ячейки данных: границы всегда; жирный у «Прямые»/ИТОГО; крем у страхования.
 function rowStyle(row: IndicatorRow, col: number): Record<string, unknown> {
   const bold = row.is_total || row.calc_key === 'direct_costs';
-  const cream = row.calc_key === 'insurance';
+  const cream = row.calc_key === 'insurance' || row.calc_key === 'zos';
   const horizontal = col === 1 ? (nameRightAligned(row) ? 'right' : 'left') : 'center';
   const border = row.is_total ? { top: MEDIUM, bottom: MEDIUM, left: THIN, right: THIN } : BORDER;
   const s: Record<string, unknown> = {
@@ -172,7 +172,7 @@ export function buildFinancialSheet(input: SheetInput): XLSX.WorkSheet {
     if (row.calc_key === 'direct_costs' && directSpan) {
       fCell = { t: 'n', f: `SUBTOTAL(9,${directSpan})`, z: MONEY_FMT };
     } else if (row.calc_key === 'total' && totalSpan) {
-      // ИТОГО = сумма строк Субподряд работы … Страхование (полный лист — F5:F24).
+      // ИТОГО = сумма строк Субподряд работы … Страхование, ЗОС (полный лист — F5:F24).
       // «Прямые» — сама SUBTOTAL и вне диапазона → без двойного счёта; вложенных
       // SUBTOTAL внутри нет → это обычная сумма = grandTotal.
       fCell = { t: 'n', f: `SUBTOTAL(9,${totalSpan})`, z: MONEY_FMT };

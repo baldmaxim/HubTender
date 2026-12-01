@@ -196,6 +196,7 @@ func loadQualitySnapshotTx(ctx context.Context, tx pgx.Tx, tenderID string) (*qu
 		       COALESCE((SELECT COALESCE(parking_area,0)::text     FROM public.tender_insurance WHERE tender_id = $1::uuid), '0'),
 		       COALESCE((SELECT COALESCE(storage_price_m2,0)::text FROM public.tender_insurance WHERE tender_id = $1::uuid), '0'),
 		       COALESCE((SELECT COALESCE(storage_area,0)::text     FROM public.tender_insurance WHERE tender_id = $1::uuid), '0'),
+		       COALESCE((SELECT COALESCE(zos_amount,0)::text       FROM public.tender_insurance WHERE tender_id = $1::uuid), '0'),
 		       COALESCE(SUM(COALESCE(bi.total_commercial_material_cost, 0)), 0)::text,
 		       COALESCE(SUM(COALESCE(bi.total_commercial_work_cost, 0)), 0)::text
 		FROM public.boq_items bi
@@ -206,6 +207,7 @@ func loadQualitySnapshotTx(ctx context.Context, tx pgx.Tx, tenderID string) (*qu
 		&s.Insurance.AptPriceM2, &s.Insurance.AptArea,
 		&s.Insurance.ParkingPriceM2, &s.Insurance.ParkingArea,
 		&s.Insurance.StoragePriceM2, &s.Insurance.StorageArea,
+		&s.Insurance.ZosAmount,
 		&s.Insurance.CommercialMaterialTotalText, &s.Insurance.CommercialWorkTotalText,
 	)
 	if err != nil {

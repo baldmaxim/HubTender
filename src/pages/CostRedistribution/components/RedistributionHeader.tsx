@@ -32,6 +32,8 @@ interface RedistributionHeaderProps {
     total: number;
   };
   insuranceTotal?: number;
+  // Сумма ЗОС, разнесённая по строкам (0 — скрыть).
+  zosTotal?: number;
   hasResults?: boolean;
   onExport?: () => void;
   // Текст причины, по которой экспорт закрыт (null = доступен).
@@ -50,6 +52,7 @@ export const RedistributionHeader: React.FC<RedistributionHeaderProps> = ({
   loading = false,
   totals,
   insuranceTotal = 0,
+  zosTotal = 0,
   hasResults = false,
   onExport,
   exportBlockedReason = null,
@@ -167,6 +170,11 @@ export const RedistributionHeader: React.FC<RedistributionHeaderProps> = ({
                     {insuranceTotal > 0 &&
                       renderStat('Страхование от судимостей', insuranceTotal, '#10b981')}
                   </div>
+                  {zosTotal > 0 && (
+                    <div style={{ display: 'flex', justifyContent: 'space-around', gap: 8 }}>
+                      {renderStat('ЗОС', zosTotal, '#10b981')}
+                    </div>
+                  )}
                 </>
               ) : (
                 <>
@@ -178,6 +186,17 @@ export const RedistributionHeader: React.FC<RedistributionHeaderProps> = ({
                       <Statistic
                         title="Страхование от судимостей"
                         value={insuranceTotal}
+                        precision={0}
+                        formatter={(value) => <AnimatedNumber value={formatRuInteger(value as number | string)} />}
+                        valueStyle={{ color: '#10b981', fontWeight: 600, fontSize: 18 }}
+                      />
+                    </div>
+                  )}
+                  {zosTotal > 0 && (
+                    <div style={{ padding: '0 12px', textAlign: 'center', borderLeft: '2px solid #10b981' }}>
+                      <Statistic
+                        title="Содействие ГП в получении ЗОС"
+                        value={zosTotal}
                         precision={0}
                         formatter={(value) => <AnimatedNumber value={formatRuInteger(value as number | string)} />}
                         valueStyle={{ color: '#10b981', fontWeight: 600, fontSize: 18 }}

@@ -17,6 +17,10 @@ interface CommerceCardsProps {
   insuranceTotal?: number;
   /** Флаг «Распределить во все строки». false → доля страхования по строкам = 0. */
   distributeToRows?: boolean;
+  /** ЗОС — уже с учётом флага (0 → не показывается). */
+  zosTotal?: number;
+  /** Флаг ЗОС «Распределить во все строки». false → доля ЗОС по строкам = 0. */
+  zosDistributeToRows?: boolean;
   onNavigateToPosition: (positionId: string) => void;
   selectedTenderId: string | undefined;
 }
@@ -35,7 +39,7 @@ const Metric: React.FC<{ label: string; value: string; color?: string; strong?: 
 
 interface CommerceCardProps {
   record: PositionWithCommercialCost;
-  /** Доля страхования позиции — число, посчитанное родителем по полному массиву. */
+  /** Доля страхования + ЗОС позиции — число, посчитанное родителем по полному массиву. */
   ins: number;
   hasTender: boolean;
   onNavigateToPosition: (positionId: string) => void;
@@ -105,6 +109,8 @@ function CommerceCardsInner({
   positions,
   insuranceTotal = 0,
   distributeToRows = true,
+  zosTotal = 0,
+  zosDistributeToRows = true,
   onNavigateToPosition,
   selectedTenderId,
 }: CommerceCardsProps) {
@@ -141,8 +147,16 @@ function CommerceCardsInner({
       ? insuranceTotal * (Math.max(0, pos.work_cost_total || 0) / totalWorksPositive)
       : 0;
   };
-  const totalWorksWithIns = totalWorks + insuranceTotal;
-  const totalCommercialWithIns = totalCommercial + insuranceTotal;
+  // Доля ЗОС — зеркало insShare, но под своим флагом.
+  const zosShare = (pos: PositionWithCommercialCost) => {
+    if (!zosDistributeToRows) return 0;
+    if (pos.zos_share != null) return pos.zos_share;
+    return totalWorksPositive > 0
+      ? zosTotal * (Math.max(0, pos.work_cost_total || 0) / totalWorksPositive)
+      : 0;
+  };
+  const totalWorksWithIns = totalWorks + insuranceTotal + zosTotal;
+  const totalCommercialWithIns = totalCommercial + insuranceTotal + zosTotal;
 
   if (!positions.length) {
     return <Empty description="Нет позиций заказчика" />;
@@ -154,7 +168,7 @@ function CommerceCardsInner({
         <CommerceCard
           key={record.id}
           record={record}
-          ins={insShare(record)}
+          ins={insShare(record) + zosShare(record)}
           hasTender={!!selectedTenderId}
           onNavigateToPosition={onNavigateToPosition}
         />
@@ -175,6 +189,9 @@ function CommerceCardsInner({
           <Metric label="Коммерческая" value={formatCommercialCost(totalCommercialWithIns)} color="#52c41a" strong />
           {insuranceTotal > 0 && (
             <Metric label="в т.ч. страхование" value={formatCommercialCost(insuranceTotal)} color="#10b981" />
+          )}
+          {zosTotal > 0 && (
+            <Metric label="в т.ч. ЗОС" value={formatCommercialCost(zosTotal)} color="#10b981" />
           )}
           <Metric label="Коэфф." value={(totalBase !== 0 ? totalCommercialWithIns / totalBase : 1).toFixed(4)} strong />
         </div>

@@ -1,6 +1,7 @@
 import type { IndicatorRow } from '../../hooks/useFinancialData';
 import type { CategoryBreakdown, DrillDownLevel } from './types';
 import { hasDetailedBreakdown } from './drillDownRows';
+import { isMarkupRowNumber, ZOS_ROW_NUMBER } from '../../utils/markupRows';
 
 // Данные для круговой диаграммы - адаптивные в зависимости от уровня drill-down
 export const getCategoriesData = (params: {
@@ -21,7 +22,7 @@ export const getCategoriesData = (params: {
       !d.is_header &&
       !d.is_total &&
       d.row_number >= 2 &&
-      d.row_number <= 16
+      (d.row_number <= 16 || d.row_number === ZOS_ROW_NUMBER)
     );
 
     // Прямые затраты: строки 2-7 (Субподряд, СУ-10, Запас на сдачу, СМ, МБП+ГСМ, Гарантия)
@@ -30,9 +31,9 @@ export const getCategoriesData = (params: {
       .filter(d => d.row_number >= 2 && d.row_number <= 7)
       .reduce((sum, d) => sum + (d.total_cost || 0), 0);
 
-    // Наценки: строки 8-16 (включая страхование от судимостей, строка 16)
+    // Наценки: строки 8-16 (включая страхование от судимостей, строка 16, и ЗОС, строка 19)
     const markups = baseData
-      .filter(d => d.row_number >= 8 && d.row_number <= 16)
+      .filter(d => isMarkupRowNumber(d.row_number))
       .reduce((sum, d) => sum + (d.total_cost || 0), 0);
 
     // Сортируем по убыванию
@@ -105,8 +106,7 @@ export const getCategoriesData = (params: {
     const markupsData = data.filter(d =>
       !d.is_header &&
       !d.is_total &&
-      d.row_number >= 8 &&
-      d.row_number <= 16
+      isMarkupRowNumber(d.row_number)
     );
 
     // Находим строки прибыли и объединяем их
@@ -138,7 +138,7 @@ export const getCategoriesData = (params: {
         if (d.row_number === 11) return combinedOOZ;
         return d;
       })
-      .filter(d => d && (d.total_cost || 0) !== 0); // Скрываем нулевое страхование
+      .filter(d => d && (d.total_cost || 0) !== 0); // Скрываем нулевое страхование и нулевой ЗОС
 
     const colors = [
       '#13c2c2', // 1,6
@@ -148,6 +148,7 @@ export const getCategoriesData = (params: {
       '#faad14', // ОФЗ
       '#1890ff', // Прибыль (объединенная)
       '#10b981', // Страхование от судимостей
+      '#722ed1', // ЗОС (Содействие Генподрядчика Заказчику в получении ЗОС)
     ];
 
     // Создаем массив с цветами и сортируем по убыванию стоимости

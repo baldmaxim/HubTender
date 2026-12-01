@@ -178,6 +178,8 @@ export const useFinancialCalculations = () => {
       // (backend/internal/calc.CalculateInsuranceTotal); клиентская формула
       // не используется.
       const insuranceCost = insuranceData?.insurance_total ?? 0;
+      // ЗОС — сумма вручную; входит в ИТОГО всегда (флаг разнесения по строкам здесь не читается).
+      const zosCost = insuranceData?.zos_amount ?? 0;
 
       const boqItems: BoqItemWithPosition[] = await listAllBoqItemsForTender(selectedTenderId);
 
@@ -250,7 +252,7 @@ export const useFinancialCalculations = () => {
       let zeroingActive = false;
 
       if (settings.enabled) {
-        const baseGrandTotal = () => computeIndicators(totals, coeffs, insuranceCost, { quiet: true }).grandTotal;
+        const baseGrandTotal = () => computeIndicators(totals, coeffs, insuranceCost, { quiet: true, zosCost }).grandTotal;
 
         if (settings.mode === 'discount' && settings.rules.length > 0) {
           const workspace = await getDiscountWorkspace();
@@ -298,7 +300,7 @@ export const useFinancialCalculations = () => {
       }
 
       // Формульный расчёт всех промежуточных значений и итогов
-      const calc = computeIndicators(calcTotals, coeffs, insuranceCost);
+      const calc = computeIndicators(calcTotals, coeffs, insuranceCost, { zosCost });
 
       if (discount) {
         discount.reducedGrandTotal = calc.grandTotal;

@@ -53,6 +53,8 @@ export interface PreparedServerRow {
   rounding_adjustment: number;
   work_cost_rounded: number;
   insurance_amount: number;
+  // ЗОС: старый бэкенд поле не присылает. final_work_cost = work_cost_rounded + insurance_amount + zos_amount.
+  zos_amount?: number;
   final_work_cost: number;
   final_work_unit_price: number;
   final_position_total: number;
@@ -71,10 +73,14 @@ export interface PreparedServerSummary {
   work_total_rounded_pre_insurance: number;
   insurance_total: number;
   insurance_allocated: number;
+  // ЗОС: старый бэкенд поля не присылает.
+  zos_total?: number;
+  zos_allocated?: number;
   final_work_total: number;
   final_total: number;
   is_category_balanced: boolean;
   is_insurance_fully_allocated: boolean;
+  is_zos_fully_allocated?: boolean;
 }
 
 export interface PreparedServerRedistribution {

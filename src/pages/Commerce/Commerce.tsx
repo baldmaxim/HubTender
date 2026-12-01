@@ -64,6 +64,8 @@ export default function Commerce() {
     insuranceTotal,
     redistributionState,
     distributeToRows,
+    zosTotal,
+    zosDistributeToRows,
     tenderFinancial,
   } = useCommerceData(isTabActive);
 
@@ -71,6 +73,8 @@ export default function Commerce() {
   // «Форме КП» вообще (ни в строках, ни в итогах/сводке): оно учитывается только
   // в итоге «Финансовых показателей». При включённом флаге — полная сумма.
   const effInsurance = distributeToRows ? insuranceTotal : 0;
+  // То же для ЗОС — со своим флагом zos_distribute_to_rows.
+  const effZos = zosDistributeToRows ? zosTotal : 0;
 
   const {
     handleApplyTactic
@@ -191,7 +195,14 @@ export default function Commerce() {
     }
     // Тест авторасценки: только предупреждение, не блокирует экспорт.
     if (selectedTenderId && !(await confirmExport(selectedTenderId))) return;
-    exportCommerceToExcel(positions, selectedTender, effInsurance, distributeToRows);
+    exportCommerceToExcel(
+      positions,
+      selectedTender,
+      effInsurance,
+      distributeToRows,
+      effZos,
+      zosDistributeToRows,
+    );
   };
 
   // Единый Alert об отсутствующем курсе валюты (P0): считаем по загруженным
@@ -311,6 +322,8 @@ export default function Commerce() {
               onNavigateToPosition={handleNavigateToPosition}
               insuranceTotal={effInsurance}
               distributeToRows={distributeToRows}
+              zosTotal={effZos}
+              zosDistributeToRows={zosDistributeToRows}
             />
           ) : isLandscapePhone ? (
             <LandscapeTableOverlay
@@ -319,8 +332,9 @@ export default function Commerce() {
               width={COMMERCE_TABLE_FIT_WIDTH}
               footer={
                 <CommerceTotalsBar
-                  totals={computeCommerceTotals(positions, effInsurance, referenceTotal)}
+                  totals={computeCommerceTotals(positions, effInsurance, referenceTotal, effZos)}
                   insuranceTotal={effInsurance}
+                  zosTotal={effZos}
                 />
               }
             >
@@ -331,6 +345,8 @@ export default function Commerce() {
                 referenceTotal={referenceTotal}
                 insuranceTotal={effInsurance}
                 distributeToRows={distributeToRows}
+                zosTotal={effZos}
+                zosDistributeToRows={zosDistributeToRows}
                 fitToScreen
               />
             </LandscapeTableOverlay>
@@ -342,6 +358,8 @@ export default function Commerce() {
               referenceTotal={referenceTotal}
               insuranceTotal={effInsurance}
               distributeToRows={distributeToRows}
+              zosTotal={effZos}
+              zosDistributeToRows={zosDistributeToRows}
             />
           )}
         </Spin>

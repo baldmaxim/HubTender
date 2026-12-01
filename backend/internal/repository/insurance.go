@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -26,6 +27,15 @@ type InsuranceRow struct {
 	// CostRedistribution / Commerce pages (display-only). It does NOT affect the
 	// insurance addend in cached_grand_total. Defaults to true (legacy behavior).
 	DistributeToRows bool `json:"distribute_to_rows"`
+	// ZosAmount — сумма «ЗОС» (Содействие Генподрядчика Заказчику в получении
+	// ЗОС), ≥ 0. Входит в cached_grand_total ОДИН раз, как страхование.
+	// Указатель: в PUT поле необязательно — nil/null оставляет сохранённое
+	// значение (устаревший клиент автосохраняет страховку без ЗОС и не должен
+	// её обнулять). Get/Upsert всегда возвращают не-nil.
+	ZosAmount *float64 `json:"zos_amount"`
+	// ZosDistributeToRows гейтит ТОЛЬКО разнесение ЗОС по строкам (как
+	// DistributeToRows у страхования); на итог не влияет. nil в PUT — не менять.
+	ZosDistributeToRows *bool `json:"zos_distribute_to_rows"`
 }
 
 // InsuranceRepo handles tender_insurance reads + upserts.
@@ -42,6 +52,8 @@ func NewInsuranceRepo(pool *pgxpool.Pool) *InsuranceRepo {
 // no row exists (the page treats this as "all zeros").
 func (r *InsuranceRepo) Get(ctx context.Context, tenderID string) (*InsuranceRow, error) {
 	var row InsuranceRow
+	var zosAmount float64
+	var zosDistribute bool
 	err := r.pool.QueryRow(ctx, `
 		SELECT
 			COALESCE(judicial_pct, 0),
@@ -52,7 +64,9 @@ func (r *InsuranceRepo) Get(ctx context.Context, tenderID string) (*InsuranceRow
 			COALESCE(parking_area, 0),
 			COALESCE(storage_price_m2, 0),
 			COALESCE(storage_area, 0),
-			COALESCE(distribute_to_rows, true)
+			COALESCE(distribute_to_rows, true),
+			COALESCE(zos_amount, 0),
+			COALESCE(zos_distribute_to_rows, true)
 		FROM public.tender_insurance
 		WHERE tender_id = $1
 	`, tenderID).Scan(
@@ -65,6 +79,8 @@ func (r *InsuranceRepo) Get(ctx context.Context, tenderID string) (*InsuranceRow
 		&row.StoragePriceM2,
 		&row.StorageArea,
 		&row.DistributeToRows,
+		&zosAmount,
+		&zosDistribute,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -72,6 +88,8 @@ func (r *InsuranceRepo) Get(ctx context.Context, tenderID string) (*InsuranceRow
 		}
 		return nil, fmt.Errorf("insuranceRepo.Get: %w", err)
 	}
+	row.ZosAmount = &zosAmount
+	row.ZosDistributeToRows = &zosDistribute
 	return &row, nil
 }
 
@@ -95,6 +113,17 @@ func (r *InsuranceRepo) Upsert(ctx context.Context, tenderID string, in Insuranc
 	}); err != nil {
 		return nil, fmt.Errorf("insuranceRepo.Upsert: %w", err)
 	}
+	// ЗОС (если передана) — конечная и неотрицательная; тот же typed error → 400.
+	if in.ZosAmount != nil {
+		if math.IsNaN(*in.ZosAmount) || math.IsInf(*in.ZosAmount, 0) {
+			return nil, fmt.Errorf("insuranceRepo.Upsert: %w",
+				&calc.InvalidInsuranceConfigurationError{Field: "zos_amount", Reason: "non-finite value"})
+		}
+		if *in.ZosAmount < 0 {
+			return nil, fmt.Errorf("insuranceRepo.Upsert: %w",
+				&calc.InvalidInsuranceConfigurationError{Field: "zos_amount", Reason: "negative value"})
+		}
+	}
 
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
@@ -110,6 +139,8 @@ func (r *InsuranceRepo) Upsert(ctx context.Context, tenderID string, in Insuranc
 	}
 
 	var out InsuranceRow
+	var zosAmount float64
+	var zosDistribute bool
 	err = tx.QueryRow(ctx, `
 		INSERT INTO public.tender_insurance (
 			tender_id,
@@ -117,8 +148,10 @@ func (r *InsuranceRepo) Upsert(ctx context.Context, tenderID string, in Insuranc
 			apt_price_m2, apt_area,
 			parking_price_m2, parking_area,
 			storage_price_m2, storage_area,
-			distribute_to_rows
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+			distribute_to_rows,
+			zos_amount, zos_distribute_to_rows
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+			COALESCE($11::numeric, 0), COALESCE($12::boolean, true))
 		ON CONFLICT (tender_id) DO UPDATE SET
 			judicial_pct = EXCLUDED.judicial_pct,
 			total_pct = EXCLUDED.total_pct,
@@ -128,7 +161,10 @@ func (r *InsuranceRepo) Upsert(ctx context.Context, tenderID string, in Insuranc
 			parking_area = EXCLUDED.parking_area,
 			storage_price_m2 = EXCLUDED.storage_price_m2,
 			storage_area = EXCLUDED.storage_area,
-			distribute_to_rows = EXCLUDED.distribute_to_rows
+			distribute_to_rows = EXCLUDED.distribute_to_rows,
+			-- ЗОС: отсутствующее/null поле не меняет сохранённое значение.
+			zos_amount = COALESCE($11::numeric, public.tender_insurance.zos_amount),
+			zos_distribute_to_rows = COALESCE($12::boolean, public.tender_insurance.zos_distribute_to_rows)
 		RETURNING
 			COALESCE(judicial_pct, 0),
 			COALESCE(total_pct, 0),
@@ -138,7 +174,9 @@ func (r *InsuranceRepo) Upsert(ctx context.Context, tenderID string, in Insuranc
 			COALESCE(parking_area, 0),
 			COALESCE(storage_price_m2, 0),
 			COALESCE(storage_area, 0),
-			COALESCE(distribute_to_rows, true)
+			COALESCE(distribute_to_rows, true),
+			COALESCE(zos_amount, 0),
+			COALESCE(zos_distribute_to_rows, true)
 	`,
 		tenderID,
 		in.JudicialPct, in.TotalPct,
@@ -146,6 +184,7 @@ func (r *InsuranceRepo) Upsert(ctx context.Context, tenderID string, in Insuranc
 		in.ParkingPriceM2, in.ParkingArea,
 		in.StoragePriceM2, in.StorageArea,
 		in.DistributeToRows,
+		in.ZosAmount, in.ZosDistributeToRows,
 	).Scan(
 		&out.JudicialPct,
 		&out.TotalPct,
@@ -156,10 +195,14 @@ func (r *InsuranceRepo) Upsert(ctx context.Context, tenderID string, in Insuranc
 		&out.StoragePriceM2,
 		&out.StorageArea,
 		&out.DistributeToRows,
+		&zosAmount,
+		&zosDistribute,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("insuranceRepo.Upsert: %w", err)
 	}
+	out.ZosAmount = &zosAmount
+	out.ZosDistributeToRows = &zosDistribute
 
 	// Синхронный пересчёт итога тендера ДО commit — никакого
 	// «insurance commit → async total recalc позже».

@@ -235,7 +235,8 @@ func (r *TransferRepo) ExecuteVersionTransfer(
 			apt_price_m2, apt_area,
 			parking_price_m2, parking_area,
 			storage_price_m2, storage_area,
-			distribute_to_rows
+			distribute_to_rows,
+			zos_amount, zos_distribute_to_rows
 		)
 		SELECT
 			$1::uuid,
@@ -243,7 +244,8 @@ func (r *TransferRepo) ExecuteVersionTransfer(
 			apt_price_m2, apt_area,
 			parking_price_m2, parking_area,
 			storage_price_m2, storage_area,
-			distribute_to_rows
+			distribute_to_rows,
+			zos_amount, zos_distribute_to_rows
 		FROM public.tender_insurance
 		WHERE tender_id = $2::uuid
 		ON CONFLICT (tender_id) DO UPDATE SET
@@ -255,7 +257,9 @@ func (r *TransferRepo) ExecuteVersionTransfer(
 			parking_area       = EXCLUDED.parking_area,
 			storage_price_m2   = EXCLUDED.storage_price_m2,
 			storage_area       = EXCLUDED.storage_area,
-			distribute_to_rows = EXCLUDED.distribute_to_rows
+			distribute_to_rows = EXCLUDED.distribute_to_rows,
+			zos_amount         = EXCLUDED.zos_amount,
+			zos_distribute_to_rows = EXCLUDED.zos_distribute_to_rows
 	`, newTenderID, in.SourceTenderID)
 	if err != nil {
 		return nil, fmt.Errorf("transferRepo: copy tender insurance: %w", err)

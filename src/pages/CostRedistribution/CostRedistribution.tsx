@@ -45,6 +45,9 @@ const CostRedistribution: React.FC = () => {
   const { confirmExport } = useAutopriceExportWarning();
   const { theme: currentTheme } = useTheme();
   const [insuranceTotal, setInsuranceTotal] = useState(0);
+  // ЗОС («Содействие ГП в получении ЗОС») — разносится как страхование, своим флагом.
+  const [zosAmount, setZosAmount] = useState(0);
+  const [zosDistributeToRows, setZosDistributeToRows] = useState(true);
   // Server prepared projection — единственный авторитетный источник итоговых
   // строк/сумм после save/load. null = показывается локальный preview с
   // явным статусом «не сохранён».
@@ -168,6 +171,7 @@ const CostRedistribution: React.FC = () => {
         categoryLevelRows,
         positionAdjustmentDeltas: adjustment.appliedDeltas,
         insuranceTotal: distributeToRows ? insuranceTotal : 0,
+        zosTotal: zosDistributeToRows ? zosAmount : 0,
       }),
       isPreview: true,
     };
@@ -177,15 +181,25 @@ const CostRedistribution: React.FC = () => {
     categoryLevelRows,
     insuranceTotal,
     distributeToRows,
+    zosAmount,
+    zosDistributeToRows,
     adjustment.appliedDeltas,
   ]);
 
   // Загрузка страхования от судимостей при смене тендера (server-computed total)
   useEffect(() => {
-    if (!selectedTenderId) { setInsuranceTotal(0); setDistributeToRows(true); return; }
+    if (!selectedTenderId) {
+      setInsuranceTotal(0);
+      setDistributeToRows(true);
+      setZosAmount(0);
+      setZosDistributeToRows(true);
+      return;
+    }
     loadTenderInsurance(selectedTenderId).then((data) => {
       setInsuranceTotal(data?.insurance_total ?? 0);
       setDistributeToRows(data?.distribute_to_rows ?? true);
+      setZosAmount(data?.zos_amount ?? 0);
+      setZosDistributeToRows(data?.zos_distribute_to_rows ?? true);
     });
   }, [selectedTenderId]);
 
@@ -590,6 +604,7 @@ const CostRedistribution: React.FC = () => {
         loading={loading}
         totals={preparedResults?.totals}
         insuranceTotal={distributeToRows ? insuranceTotal : 0}
+        zosTotal={zosDistributeToRows ? zosAmount : 0}
         hasResults={hasAnyRedistribution}
         onExport={handleExport}
         exportBlockedReason={fxMissing.length > 0 ? formatFXUnavailable(fxMissing) : exportBlockedMessage}

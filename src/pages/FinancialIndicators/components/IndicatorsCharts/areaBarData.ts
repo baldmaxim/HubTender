@@ -1,5 +1,6 @@
 import type { IndicatorRow } from '../../hooks/useFinancialData';
 import type { CategoryBreakdown, DrillDownLevel } from './types';
+import { isMarkupRowNumber } from '../../utils/markupRows';
 
 // Данные для столбчатой диаграммы "Стоимость за м²"
 export const getAreaBarData = (params: {
@@ -25,7 +26,7 @@ export const getAreaBarData = (params: {
     const directCosts = data.filter(d => !d.is_header && !d.is_total && d.row_number >= 2 && d.row_number <= 7)
       .reduce((sum, d) => sum + (d.total_cost || 0), 0);
 
-    const markups = data.filter(d => !d.is_header && !d.is_total && d.row_number >= 8 && d.row_number <= 16)
+    const markups = data.filter(d => !d.is_header && !d.is_total && isMarkupRowNumber(d.row_number))
       .reduce((sum, d) => sum + (d.total_cost || 0), 0);
 
     barItems = [
@@ -62,8 +63,7 @@ export const getAreaBarData = (params: {
     const markupsData = data.filter(d =>
       !d.is_header &&
       !d.is_total &&
-      d.row_number >= 8 &&
-      d.row_number <= 16
+      isMarkupRowNumber(d.row_number)
     );
 
     // Объединяем строки прибыли
@@ -91,7 +91,7 @@ export const getAreaBarData = (params: {
         if (d.row_number === 11) return combinedOOZ;
         return d;
       })
-      .filter(d => d && (d.total_cost || 0) !== 0); // Скрываем нулевое страхование
+      .filter(d => d && (d.total_cost || 0) !== 0); // Скрываем нулевое страхование и нулевой ЗОС
 
     const colors = [
       'rgba(19, 194, 194, 0.6)',  // 1,6
@@ -101,6 +101,7 @@ export const getAreaBarData = (params: {
       'rgba(250, 173, 20, 0.6)',  // ОФЗ
       'rgba(24, 144, 255, 0.6)',  // Прибыль (объединенная)
       'rgba(16, 185, 129, 0.6)',  // Страхование от судимостей
+      'rgba(114, 46, 209, 0.6)',  // ЗОС (Содействие Генподрядчика Заказчику в получении ЗОС)
     ];
 
     barItems = filteredMarkups.map((d, idx) => ({

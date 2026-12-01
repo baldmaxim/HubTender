@@ -255,7 +255,12 @@ async function loadCommerceCalculationContext(tenderId: string): Promise<Commerc
 
 async function loadInsuranceTotal(
   tenderId: string,
-): Promise<{ total: number; distributeToRows: boolean }> {
+): Promise<{
+  total: number;
+  distributeToRows: boolean;
+  zosTotal: number;
+  zosDistributeToRows: boolean;
+}> {
   // SERVER-computed total (backend/internal/calc.CalculateInsuranceTotal) —
   // клиентская формула не используется. Флаг «Распределить во все строки»
   // гейтит только per-row разнос (server prepared-пайплайн уже учитывает его).
@@ -263,6 +268,9 @@ async function loadInsuranceTotal(
   return {
     total: data?.insurance_total ?? 0,
     distributeToRows: data?.distribute_to_rows ?? true,
+    // ЗОС — отдельная сумма и собственный флаг разноса по строкам.
+    zosTotal: data?.zos_amount ?? 0,
+    zosDistributeToRows: data?.zos_distribute_to_rows ?? true,
   };
 }
 
@@ -298,6 +306,9 @@ export function useCommerceData(isActive = true) {
   // prepared-пайплайн гейтит им per-row разнос; здесь он нужен для display
   // (effInsurance в Commerce.tsx) и экспорта.
   const [distributeToRows, setDistributeToRows] = useState<boolean>(true);
+  // ЗОС («Содействие ГП в получении ЗОС») — как страхование, но со своим флагом.
+  const [zosTotal, setZosTotal] = useState<number>(0);
+  const [zosDistributeToRows, setZosDistributeToRows] = useState<boolean>(true);
   // 0-F2: состояние финансового расчёта выбранного тендера. Источник —
   // per-tender чтение внутри loadPositions, а оно повторяется на realtime
   // tender:<id>, focus/visibility и применении тактики. Строка из списка не
@@ -324,6 +335,8 @@ export function useCommerceData(isActive = true) {
       setReferenceTotal(0);
       setInsuranceTotal(0);
       setDistributeToRows(true);
+      setZosTotal(0);
+      setZosDistributeToRows(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedTenderId]);
@@ -419,6 +432,8 @@ export function useCommerceData(isActive = true) {
       setReferenceTotal(aggregated.result.referenceTotal);
       setInsuranceTotal(nextInsurance.total);
       setDistributeToRows(nextInsurance.distributeToRows);
+      setZosTotal(nextInsurance.zosTotal);
+      setZosDistributeToRows(nextInsurance.zosDistributeToRows);
       setBoqItems(aggregated.result.boqItems);
       setTenderFinancial(aggregated.financial);
     } catch (error) {
@@ -471,6 +486,7 @@ export function useCommerceData(isActive = true) {
             ? prev.map((p) => ({
                 ...p,
                 insurance_share: undefined,
+                zos_share: undefined,
                 from_redistribution: false,
               }))
             : prev,
@@ -498,6 +514,8 @@ export function useCommerceData(isActive = true) {
             commercial_total: newCommercialTotal,
             markup_percentage: newMarkup,
             insurance_share: row.insurance_amount,
+            // undefined, если сервер (старый бэкенд) поле не прислал → фолбэк в таблице.
+            zos_share: row.zos_amount,
             from_redistribution: true,
           };
         }),
@@ -577,6 +595,8 @@ export function useCommerceData(isActive = true) {
     insuranceTotal,
     redistributionState,
     distributeToRows,
+    zosTotal,
+    zosDistributeToRows,
     tenderFinancial,
   };
 }

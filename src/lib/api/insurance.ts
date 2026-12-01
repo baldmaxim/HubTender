@@ -24,6 +24,11 @@ export interface InsuranceData {
   // «Форме КП» (display-only). НЕ влияет на слагаемое страхования в итоге ФП /
   // cached_grand_total. По умолчанию true (прежнее поведение — разносить всегда).
   distribute_to_rows: boolean;
+  // ЗОС — «Содействие Генподрядчика Заказчику в получении ЗОС»: сумма вводится
+  // вручную. Входит в итог ФП и cached_grand_total всегда, один раз.
+  zos_amount: number;
+  // Гейтит ТОЛЬКО разнесение ЗОС по строкам (независимо от distribute_to_rows).
+  zos_distribute_to_rows: boolean;
 }
 
 const ZERO_INSURANCE: InsuranceData = {
@@ -37,6 +42,8 @@ const ZERO_INSURANCE: InsuranceData = {
   storage_area: 0,
   insurance_total: 0,
   distribute_to_rows: true,
+  zos_amount: 0,
+  zos_distribute_to_rows: true,
 };
 
 function toNumber(v: unknown): number {
@@ -55,6 +62,8 @@ function normalize(data: Partial<InsuranceData>): InsuranceData {
     storage_area: toNumber(data.storage_area),
     insurance_total: toNumber(data.insurance_total),
     distribute_to_rows: data.distribute_to_rows ?? true,
+    zos_amount: toNumber(data.zos_amount),
+    zos_distribute_to_rows: data.zos_distribute_to_rows ?? true,
   };
 }
 

@@ -17,6 +17,7 @@ import { TenderTileCard } from '../../../components/TenderTileCard';
 import { useIsMobile } from '../../../hooks/useIsMobile';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useRealtimeRefetch } from '../../../lib/realtime/useRealtimeRefetch';
+import { ZosBlock } from './ZosBlock';
 
 const { Title, Text } = Typography;
 
@@ -30,6 +31,8 @@ interface InsuranceFormData {
   storage_price_m2: number;
   storage_area: number;
   distribute_to_rows: boolean;
+  zos_amount: number;
+  zos_distribute_to_rows: boolean;
 }
 
 const DEFAULT_DATA: InsuranceFormData = {
@@ -42,6 +45,8 @@ const DEFAULT_DATA: InsuranceFormData = {
   storage_price_m2: 0,
   storage_area: 0,
   distribute_to_rows: true,
+  zos_amount: 0,
+  zos_distribute_to_rows: true,
 };
 
 function calcInsurance(d: InsuranceFormData) {
@@ -132,6 +137,15 @@ export default function Insurance() {
   const handleToggleDistribute = () => {
     if (!selectedTenderId || isAreaOnly) return;
     const next = { ...formData, distribute_to_rows: !formData.distribute_to_rows };
+    setFormData(next);
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    void persistSave(selectedTenderId, next);
+  };
+
+  // Тумблер разнесения ЗОС по строкам: как выше, сохраняем сразу; сумма ЗОС в итог ФП входит всегда.
+  const handleToggleZosDistribute = () => {
+    if (!selectedTenderId || isAreaOnly) return;
+    const next = { ...formData, zos_distribute_to_rows: !formData.zos_distribute_to_rows };
     setFormData(next);
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     void persistSave(selectedTenderId, next);
@@ -452,6 +466,15 @@ export default function Insurance() {
           </tbody>
         </table>
       </div>
+
+      {/* ЗОС — сумма вручную; ценовое поле, роли «только площади» её не правят */}
+      <ZosBlock
+        amount={formData.zos_amount}
+        distributeToRows={formData.zos_distribute_to_rows}
+        disabled={!selectedTenderId || isAreaOnly}
+        onAmountChange={(value) => handleChange('zos_amount', value)}
+        onToggleDistribute={handleToggleZosDistribute}
+      />
     </Card>
   );
 }

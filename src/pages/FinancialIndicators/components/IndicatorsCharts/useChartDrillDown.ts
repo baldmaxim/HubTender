@@ -1,6 +1,7 @@
 import type { ChartEvent, ActiveElement } from 'chart.js';
 import type { IndicatorRow } from '../../hooks/useFinancialData';
 import type { DrillDownLevel } from './types';
+import { isMarkupRowNumber, ZOS_ROW_NUMBER } from '../../utils/markupRows';
 
 /**
  * Обработчики кликов по сегментам круговой и столбцам барной диаграмм
@@ -128,8 +129,7 @@ export const useChartDrillDown = ({
       const markupsData = data.filter(d =>
         !d.is_header &&
         !d.is_total &&
-        d.row_number >= 8 &&
-        d.row_number <= 16
+        isMarkupRowNumber(d.row_number)
       );
 
       const profitRow = markupsData.find(d => d.row_number === 14);
@@ -200,8 +200,8 @@ export const useChartDrillDown = ({
               rowNumber: 9,
             },
           ]);
-        } else if (clickedRow.row_number === 16) {
-          // Страхование от судимостей — нет дальнейшей детализации, клик игнорируем
+        } else if (clickedRow.row_number === 16 || clickedRow.row_number === ZOS_ROW_NUMBER) {
+          // Страхование от судимостей и ЗОС — нет дальнейшей детализации, клик игнорируем
         } else {
           // Обычный drill-down для других показателей
           setSelectedIndicator(clickedRow.row_number);
@@ -276,8 +276,7 @@ export const useChartDrillDown = ({
       const markupsData = data.filter(d =>
         !d.is_header &&
         !d.is_total &&
-        d.row_number >= 8 &&
-        d.row_number <= 16
+        isMarkupRowNumber(d.row_number)
       );
 
       // Объединяем строки прибыли
@@ -349,8 +348,8 @@ export const useChartDrillDown = ({
               rowNumber: 9,
             },
           ]);
-        } else if (clickedRow.row_number === 16) {
-          // Страхование от судимостей — нет дальнейшей детализации, клик игнорируем
+        } else if (clickedRow.row_number === 16 || clickedRow.row_number === ZOS_ROW_NUMBER) {
+          // Страхование от судимостей и ЗОС — нет дальнейшей детализации, клик игнорируем
         } else {
           // Обычный drill-down для других показателей
           setSelectedIndicator(clickedRow.row_number);

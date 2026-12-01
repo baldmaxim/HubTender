@@ -9,6 +9,10 @@ import type { ResultRow } from '../../pages/CostRedistribution/components/Result
 // либо отдельно сумму работ и страхования.
 export interface PreparedRow extends ResultRow {
   insurance_share: number;
+  // Доля «Содействия ГП в получении ЗОС» (разносится как страхование, своим флагом).
+  // Необязательное: server-маппер (mapServerPrepared) его пока не заполняет —
+  // ЗОС там уже входит в final_work_cost.
+  zos_share?: number;
   total_works_after_with_insurance: number;
   total_works_after_pre_insurance: number;
 }
@@ -32,6 +36,9 @@ export interface RedistributionPipelineInput {
   positionAdjustmentDeltas?: Map<string, number>;
   // insuranceTotal = computeInsuranceTotal(loadTenderInsurance(...))
   insuranceTotal: number;
+  // Сумма ЗОС к разнесению по строкам (0, если флаг zos_distribute_to_rows выключен).
+  // База та же, что у страхования; по умолчанию 0.
+  zosTotal?: number;
 }
 
 // Применяет общий pipeline:
@@ -46,6 +53,7 @@ export function applyRedistributionPipeline(
   input: RedistributionPipelineInput,
 ): PreparedPipelineResult {
   const { categoryLevelRows, positionAdjustmentDeltas, insuranceTotal } = input;
+  const zosTotal = input.zosTotal ?? 0;
 
   const hasDeltas = positionAdjustmentDeltas && positionAdjustmentDeltas.size > 0;
   const adjustedRows = !hasDeltas
@@ -71,17 +79,23 @@ export function applyRedistributionPipeline(
     0,
   );
 
+  const hasInsurance = insuranceTotal > 0 && totalWorksBase > 0;
+  const hasZos = zosTotal > 0 && totalWorksBase > 0;
+
   const rows: PreparedRow[] =
-    insuranceTotal > 0 && totalWorksBase > 0
+    hasInsurance || hasZos
       ? roundedRows.map((row) => {
           const worksAfter = row.rounded_total_works ?? row.total_works_after;
-          const insuranceShare = insuranceTotal * (Math.max(0, worksAfter) / totalWorksBase);
-          const newWorks = worksAfter + insuranceShare;
+          const weight = Math.max(0, worksAfter) / totalWorksBase;
+          const insuranceShare = hasInsurance ? insuranceTotal * weight : 0;
+          const zosShare = hasZos ? zosTotal * weight : 0;
+          const newWorks = worksAfter + insuranceShare + zosShare;
           return {
             ...row,
             rounded_total_works: newWorks,
             rounded_work_unit_price_after: newWorks / (row.quantity || 1),
             insurance_share: insuranceShare,
+            zos_share: zosShare,
             total_works_after_with_insurance: newWorks,
             total_works_after_pre_insurance: worksAfter,
           };
@@ -91,6 +105,7 @@ export function applyRedistributionPipeline(
           return {
             ...row,
             insurance_share: 0,
+            zos_share: 0,
             total_works_after_with_insurance: worksAfter,
             total_works_after_pre_insurance: worksAfter,
           };

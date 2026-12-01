@@ -50,6 +50,7 @@ export const buildIndicatorRows = (
     baseForSubcontractProfit,
     profitSubcontractCost,
     insuranceCost,
+    zosCost,
     grandTotalBeforeVAT,
     vatCost,
     grandTotal,
@@ -322,6 +323,17 @@ export const buildIndicatorRows = (
         : 'Данные страхования не заполнены',
     },
     {
+      // Номер 19: строки 17/18 не перенумеровываем (на них завязаны графики и разбор ИТОГО).
+      key: '19',
+      row_number: 19,
+      indicator_name: 'Содействие Генподрядчика Заказчику в получении ЗОС',
+      coefficient: '',
+      sp_cost: areaSp > 0 ? zosCost / areaSp : 0,
+      customer_cost: areaClient > 0 ? zosCost / areaClient : 0,
+      total_cost: zosCost,
+      tooltip: 'Сумма ЗОС со страницы «Страхование от судимостей»',
+    },
+    {
       key: '17',
       row_number: 17,
       indicator_name: 'ИТОГО',
@@ -358,7 +370,7 @@ export const buildIndicatorRows = (
   if (isVatInConstructor && vatCoeff > 0) {
     const vatMultiplier = 1 + vatCoeff / 100;
     tableData.forEach(row => {
-      if (row.row_number >= 1 && row.row_number <= 16) {
+      if ((row.row_number >= 1 && row.row_number <= 16) || row.row_number === 19) {
         row.total_cost = (row.total_cost || 0) * vatMultiplier;
         row.sp_cost = (row.sp_cost || 0) * vatMultiplier;
         row.customer_cost = (row.customer_cost || 0) * vatMultiplier;

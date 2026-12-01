@@ -359,3 +359,79 @@ func TestCachedGrandTotal_Properties(t *testing.T) {
 		}
 	}
 }
+
+// ЗОС — необязательное неотрицательное слагаемое: входит ровно один раз,
+// округление одно — по сумме.
+func TestCachedGrandTotal_Zos(t *testing.T) {
+	t.Run("composition with ZOS", func(t *testing.T) {
+		out := mustCGT(t, CachedTenderGrandTotalInput{
+			CommercialMaterialTotal: "100", CommercialWorkTotal: "200",
+			InsuranceTotalDecimal: "50", ZosTotalDecimal: "25.5",
+		})
+		if out.RoundedTotalDecimal != "375.50" {
+			t.Fatalf("rounded = %q, want 375.50", out.RoundedTotalDecimal)
+		}
+		if out.ZosTotal != 25.5 {
+			t.Fatalf("ZosTotal = %v, want 25.5", out.ZosTotal)
+		}
+		if out.CommercialTotal != 300 {
+			t.Fatalf("CommercialTotal = %v: ZOS must not leak into commercial", out.CommercialTotal)
+		}
+	})
+	t.Run("ZOS only", func(t *testing.T) {
+		out := mustCGT(t, CachedTenderGrandTotalInput{
+			CommercialMaterialTotal: "0", CommercialWorkTotal: "0",
+			InsuranceTotalDecimal: "0", ZosTotalDecimal: "1000000.25",
+		})
+		if out.RoundedTotalDecimal != "1000000.25" {
+			t.Fatalf("rounded = %q, want 1000000.25", out.RoundedTotalDecimal)
+		}
+	})
+	t.Run("empty ZOS equals zero", func(t *testing.T) {
+		base := CachedTenderGrandTotalInput{CommercialMaterialTotal: "100", CommercialWorkTotal: "200", InsuranceTotalDecimal: "50"}
+		empty := mustCGT(t, base)
+		base.ZosTotalDecimal = "0"
+		zero := mustCGT(t, base)
+		if empty.RoundedTotalDecimal != "350.00" || zero.RoundedTotalDecimal != empty.RoundedTotalDecimal {
+			t.Fatalf("empty=%q zero=%q, want both 350.00", empty.RoundedTotalDecimal, zero.RoundedTotalDecimal)
+		}
+		if empty.ZosTotal != 0 {
+			t.Fatalf("ZosTotal = %v, want 0", empty.ZosTotal)
+		}
+	})
+	t.Run("single rounding over the sum", func(t *testing.T) {
+		// 0.005 + 0.005 = 0.010 → 0.01. Раздельное округление дало бы 0.01 + 0.01 = 0.02.
+		out := mustCGT(t, CachedTenderGrandTotalInput{
+			CommercialMaterialTotal: "0", CommercialWorkTotal: "0",
+			InsuranceTotalDecimal: "0.005", ZosTotalDecimal: "0.005",
+		})
+		if out.RoundedTotalDecimal != "0.01" {
+			t.Fatalf("rounded = %q, want 0.01 (one rounding over the sum)", out.RoundedTotalDecimal)
+		}
+	})
+	t.Run("invalid ZOS", func(t *testing.T) {
+		bad := []struct{ name, zos, reason string }{
+			{"negative", "-1", "NEGATIVE_VALUE"},
+			{"malformed", "abc", "MALFORMED_DECIMAL"},
+			{"comma decimal", "1,5", "MALFORMED_DECIMAL"},
+		}
+		for _, tc := range bad {
+			t.Run(tc.name, func(t *testing.T) {
+				out, err := CalculateCachedTenderGrandTotal(CachedTenderGrandTotalInput{
+					CommercialMaterialTotal: "0", CommercialWorkTotal: "0",
+					InsuranceTotalDecimal: "0", ZosTotalDecimal: tc.zos,
+				})
+				var inErr *InvalidCachedGrandTotalInputError
+				if !errors.As(err, &inErr) {
+					t.Fatalf("want InvalidCachedGrandTotalInputError, got %v", err)
+				}
+				if inErr.Field != "zos_total" || inErr.Reason != tc.reason {
+					t.Fatalf("field/reason = %s/%s, want zos_total/%s", inErr.Field, inErr.Reason, tc.reason)
+				}
+				if out != nil {
+					t.Fatal("no result may be returned for invalid ZOS")
+				}
+			})
+		}
+	})
+}
