@@ -22,19 +22,19 @@ export const QUESTION_STATUS_META: Record<QaQuestionStatus, IStatusMeta> = {
   withdrawn: { label: 'Снят', color: 'volcano' },
 };
 
-/** Статус для пользователя: 8 внутренних статусов сведены к 4 + «Снят». Точные статусы — в «Подробнее» и журнале. */
+/** Статус для пользователя: 8 внутренних статусов сведены к 5. Точные статусы — в «Подробнее» и журнале. */
 export interface IUserStatusMeta extends IStatusMeta {
   tooltip?: string;
 }
 
 export const USER_STATUS_META: Record<QaQuestionStatus, IUserStatusMeta> = {
-  draft: { label: 'К отправке', color: 'default' },
-  review: { label: 'К отправке', color: 'default' },
-  ready: { label: 'К отправке', color: 'default' },
-  sent: { label: 'Ждём ответ', color: 'blue' },
-  partial: { label: 'Ждём ответ', color: 'blue', tooltip: 'Частичный ответ' },
+  draft: { label: 'Без ответа', color: 'default' },
+  review: { label: 'Без ответа', color: 'default' },
+  ready: { label: 'Без ответа', color: 'default' },
+  sent: { label: 'Отправлен', color: 'blue' },
+  partial: { label: 'Отправлен', color: 'blue', tooltip: 'Частичный ответ' },
   answered: { label: 'Ответ получен', color: 'green' },
-  closed: { label: 'Решено', color: 'geekblue' },
+  closed: { label: 'Закрыт', color: 'geekblue' },
   withdrawn: { label: 'Снят', color: 'volcano' },
 };
 
@@ -79,22 +79,12 @@ export const SOURCE_KIND_LABEL: Record<string, string> = {
   legacy_tz: 'Перенос из таблицы',
 };
 
-export const ACTION_LABEL: Record<QaQuestionAction, string> = {
-  submit: 'На проверку',
-  approve: 'Утвердить',
-  return: 'Вернуть в черновик',
+/** Подписи действий в меню «…» строки вопроса (одобрение submit/approve/return в интерфейсе не используется). */
+export const ACTION_MENU_LABEL: Partial<Record<QaQuestionAction, string>> = {
   withdraw: 'Снять вопрос',
-  close: 'Решено ✓',
+  close: 'Закрыть вопрос',
   reopen: 'Открыть снова',
 };
-
-/** Подписи действий в меню «…» строки вопроса. */
-export const ACTION_MENU_LABEL: Record<QaQuestionAction, string> = {
-  ...ACTION_LABEL,
-  close: 'Закрыть вопрос',
-};
-
-export const CLOSE_HINT = 'Впишите решение или нажмите «Принято к сведению»';
 
 export const AUDIT_ACTION_LABEL: Record<string, string> = {
   'question.create': 'Создан вопрос',

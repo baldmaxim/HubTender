@@ -43,7 +43,7 @@ export const FIELD_LABELS: Record<keyof IQuestionFormValues, string> = {
   client_position_id: 'Позиция Заказчика',
 };
 
-/** Поля, которые принимает «Уточнить вопрос (новая версия)». */
+/** Поля, которые принимает «Перезадать вопрос». */
 export const VERSION_FIELDS: Array<keyof IQuestionFormValues> = [
   'text',
   'section',

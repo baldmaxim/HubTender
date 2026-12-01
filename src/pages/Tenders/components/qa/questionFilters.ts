@@ -1,22 +1,20 @@
 import type { IQaQuestionItem, QaQuestionStatus } from '../../../../lib/api/tenderQa.types';
 
-/** Чипы над таблицей: все / без ответа / ждут решения / решено. */
-export type QuestionChip = 'all' | 'noAnswer' | 'awaiting' | 'done';
+/** Чипы над таблицей: все / без ответа / с ответом. */
+export type QuestionChip = 'all' | 'noAnswer' | 'answered';
 
 export const CHIP_STATUSES: Record<Exclude<QuestionChip, 'all'>, QaQuestionStatus[]> = {
   noAnswer: ['draft', 'review', 'ready', 'sent', 'partial'],
-  awaiting: ['answered'],
-  done: ['closed'],
+  answered: ['answered', 'closed'],
 };
 
 export const CHIP_LABEL: Record<QuestionChip, string> = {
   all: 'Все',
   noAnswer: 'Без ответа',
-  awaiting: 'Ждут решения',
-  done: 'Решено',
+  answered: 'С ответом',
 };
 
-export const CHIP_ORDER: QuestionChip[] = ['all', 'noAnswer', 'awaiting', 'done'];
+export const CHIP_ORDER: QuestionChip[] = ['all', 'noAnswer', 'answered'];
 
 export interface IQuestionFilters {
   query: string;
@@ -83,7 +81,7 @@ export const countChips = (items: IQaQuestionItem[], f: IQuestionFilters): Recor
   const needle = f.query.trim().toLowerCase();
   const rest = items.filter((q) => matchesRest(q, f, needle));
   const count = (chip: QuestionChip) => rest.filter((q) => matchesChip(q, chip)).length;
-  return { all: count('all'), noAnswer: count('noAnswer'), awaiting: count('awaiting'), done: count('done') };
+  return { all: count('all'), noAnswer: count('noAnswer'), answered: count('answered') };
 };
 
 /** Включены ли фильтры из «⋯ → Фильтры» (раздел, ответственный, пакет, вид, снятые). */

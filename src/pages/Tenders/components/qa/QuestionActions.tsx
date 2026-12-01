@@ -17,17 +17,15 @@ interface IQuestionActionsProps {
   onDetails: (mode: QuestionFormMode | 'view') => void;
 }
 
-const REASON_ACTIONS: QaQuestionAction[] = ['return', 'withdraw'];
+const REASON_ACTIONS: QaQuestionAction[] = ['withdraw'];
 const REASON_TITLE: Partial<Record<QaQuestionAction, string>> = {
-  return: 'Вернуть в черновик',
   withdraw: 'Снять вопрос',
 };
 const REASON_LABEL: Partial<Record<QaQuestionAction, string>> = {
-  return: 'Причина возврата',
   withdraw: 'Причина снятия',
 };
 
-/** Меню «…» строки вопроса: «Подробнее», правка, статусные действия; return/withdraw — через модалку с причиной. */
+/** Меню «…» строки вопроса: «Подробнее», правка, статусные действия; withdraw — через модалку с причиной. */
 export const QuestionActions: FC<IQuestionActionsProps> = ({ question, perms, onAction, onDetails }) => {
   const [reasonFor, setReasonFor] = useState<QaQuestionAction | null>(null);
   const [reason, setReason] = useState('');
@@ -51,13 +49,13 @@ export const QuestionActions: FC<IQuestionActionsProps> = ({ question, perms, on
   const items: MenuProps['items'] = [
     { key: 'details', label: 'Подробнее', onClick: () => onDetails('view') },
     ...(perms.canNewVersion
-      ? [{ key: 'version', label: 'Уточнить вопрос (новая версия)', onClick: () => onDetails('version') }]
+      ? [{ key: 'version', label: 'Перезадать вопрос', onClick: () => onDetails('version') }]
       : []),
     ...(perms.canEdit ? [{ key: 'edit', label: 'Редактировать поля', onClick: () => onDetails('edit') }] : []),
     ...(perms.actions.length ? [{ type: 'divider' as const }] : []),
     ...perms.actions.map((action) => ({
       key: action,
-      label: ACTION_MENU_LABEL[action],
+      label: ACTION_MENU_LABEL[action] ?? action,
       danger: action === 'withdraw',
       onClick: () => handleAction(action),
     })),

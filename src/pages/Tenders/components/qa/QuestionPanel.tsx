@@ -84,7 +84,7 @@ export const QuestionPanel: FC<IQuestionPanelProps> = ({
                 ) : null}
                 {perms.canNewVersion ? (
                   <Button icon={<FileAddOutlined />} onClick={() => setMode('version')}>
-                    Уточнить вопрос (новая версия)
+                    Перезадать вопрос
                   </Button>
                 ) : null}
               </Space>
@@ -92,7 +92,7 @@ export const QuestionPanel: FC<IQuestionPanelProps> = ({
           ) : null}
 
           {mode === 'edit' || mode === 'version' ? (
-            <QaBlock title={mode === 'edit' ? 'Редактирование' : 'Уточнить вопрос (новая версия)'}>
+            <QaBlock title={mode === 'edit' ? 'Редактирование' : 'Перезадать вопрос'}>
               <QuestionForm
                 key={`${mode}-${card.id}`}
                 mode={mode}

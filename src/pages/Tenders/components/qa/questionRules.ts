@@ -2,6 +2,7 @@ import type { IQaMe, IQaQuestion, QaQuestionAction } from '../../../../lib/api/t
 
 // Видимость действий — зеркало правил сервера (backend/internal/services/tender_qa_status.go);
 // окончательное решение всегда за сервером (409/403/422 показываем пользователю).
+// Одобрение (submit/approve/return) в интерфейсе не используется — вопросы в нём не нуждаются.
 
 export interface IQuestionPermissions {
   isAuthor: boolean;
@@ -25,9 +26,6 @@ export const getQuestionPermissions = (q: IQaQuestion, me: IQaMe): IQuestionPerm
   const status = q.status;
   const actions: QaQuestionAction[] = [];
 
-  if ((isAuthor || coord) && status === 'draft') actions.push('submit');
-  if (coord && status === 'review') actions.push('approve');
-  if (coord && (status === 'review' || status === 'ready')) actions.push('return');
   const closable =
     SENT_STATES.includes(status) ||
     (q.direction === 'incoming' && EDITABLE_EXTERNAL.includes(status));

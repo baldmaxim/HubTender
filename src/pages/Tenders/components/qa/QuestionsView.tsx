@@ -3,7 +3,7 @@ import { App } from 'antd';
 import type { MenuProps } from 'antd';
 import { ColumnWidthOutlined, FilterOutlined } from '@ant-design/icons';
 import { useIsMobile } from '../../../../hooks/useIsMobile';
-import { runQaQuestionAction } from '../../../../lib/api/tenderQa';
+import { runQaQuestionAction, updateQaDecision } from '../../../../lib/api/tenderQa';
 import type { IQaMe, IQaErrorInfo, IQaQuestionItem, IQaUser, QaQuestionAction } from '../../../../lib/api/tenderQa.types';
 import { useQuestionColumns } from './hooks/useQuestionColumns';
 import { useQuestionDraft } from './hooks/useQuestionDraft';
@@ -28,7 +28,6 @@ import {
   type IQuestionFilters,
 } from './questionFilters';
 import { getQuestionPermissions } from './questionRules';
-import { CLOSE_HINT } from './statusMeta';
 import styles from './qaQuestions.module.css';
 import pageStyles from './qaPage.module.css';
 
@@ -114,11 +113,14 @@ export const QuestionsView: FC<IQuestionsViewProps> = ({
   const mutate = useQuestionMutate(refresh);
 
   const handleAction = async (q: IQaQuestionItem, action: QaQuestionAction, reason?: string) => {
-    if (action === 'close' && !(q.decision_text ?? '').trim() && !q.acknowledged) {
-      message.warning(CLOSE_HINT);
-      return;
-    }
-    await mutate(() => runQaQuestionAction(tenderNumber, q.id, q.row_version, action, reason));
+    await mutate(async () => {
+      let version = q.row_version;
+      // Закрытие без решения: сервер требует решение или «принято к сведению» — ставим отметку сами.
+      if (action === 'close' && !(q.decision_text ?? '').trim() && !q.acknowledged) {
+        version = (await updateQaDecision(tenderNumber, q.id, version, { acknowledged: true })).row_version;
+      }
+      await runQaQuestionAction(tenderNumber, q.id, version, action, reason);
+    });
   };
 
   const handleAdd = () => {

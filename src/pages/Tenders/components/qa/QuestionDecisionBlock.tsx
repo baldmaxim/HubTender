@@ -1,36 +1,25 @@
 import { FC, KeyboardEvent, useState } from 'react';
-import { Button, Checkbox, Input, Tooltip } from 'antd';
+import { Button, Checkbox, Input } from 'antd';
 import type { IQaDecisionPatch, IQaQuestion } from '../../../../lib/api/tenderQa.types';
 import { formatDateTime } from './qaFormat';
-import { CLOSE_HINT } from './statusMeta';
 import styles from './qaQuestions.module.css';
 
 interface IQuestionDecisionBlockProps {
   question: IQaQuestion;
   canDecide: boolean;
-  /** Правила разрешают закрытие («Решено ✓»). */
-  canClose: boolean;
-  canReopen: boolean;
   busy: boolean;
   /** Сохраняет; mine — введённое пользователем (для «Ваш вариант» при конфликте). Возвращает успех. */
   onSave: (patch: IQaDecisionPatch, mine: string) => Promise<boolean>;
-  /** Сохраняет patch (если не пуст) и закрывает вопрос с новым row_version. */
-  onClose: (patch: IQaDecisionPatch, mine: string) => Promise<boolean>;
-  onReopen: () => Promise<void>;
 }
 
 const norm = (v: string | null | undefined): string => (v ?? '').trim();
 
-/** «Решение СУ-10»: текст решения, «Учтено в расчёте», «Принято к сведению», «Решено ✓», «Открыть снова». */
+/** «Решение СУ-10» (необязательное): текст решения, «Учтено в расчёте», «Сохранить решение». */
 export const QuestionDecisionBlock: FC<IQuestionDecisionBlockProps> = ({
   question,
   canDecide,
-  canClose,
-  canReopen,
   busy,
   onSave,
-  onClose,
-  onReopen,
 }) => {
   const [decision, setDecision] = useState(question.decision_text ?? '');
   const [accounted, setAccounted] = useState(question.accounted_in_calc);
@@ -50,8 +39,6 @@ export const QuestionDecisionBlock: FC<IQuestionDecisionBlockProps> = ({
     .join('\n\n');
 
   const hasDecision = norm(decision) !== '';
-  const closed = question.status === 'closed';
-  const showClose = canClose && !closed;
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && dirty && canDecide && !busy) {
@@ -97,33 +84,10 @@ export const QuestionDecisionBlock: FC<IQuestionDecisionBlockProps> = ({
       ) : null}
       {question.acknowledged && !hasDecision ? <div className={styles.meta}>Принято к сведению</div> : null}
       <div className={styles.actionsRow}>
-        {canReopen && closed ? (
-          <Button disabled={busy} onClick={() => void onReopen()}>
-            Открыть снова
-          </Button>
-        ) : null}
         {canDecide && dirty ? (
           <Button disabled={busy} onClick={() => void onSave(patch, mine)}>
-            Сохранить
+            Сохранить решение
           </Button>
-        ) : null}
-        {showClose && !hasDecision && !question.acknowledged ? (
-          <Button disabled={busy} onClick={() => void onClose({ ...patch, acknowledged: true }, mine)}>
-            Принято к сведению
-          </Button>
-        ) : null}
-        {showClose ? (
-          <Tooltip title={hasDecision || question.acknowledged ? undefined : CLOSE_HINT}>
-            <span>
-              <Button
-                type="primary"
-                disabled={busy || !(hasDecision || question.acknowledged)}
-                onClick={() => void onClose(patch, mine)}
-              >
-                Решено ✓
-              </Button>
-            </span>
-          </Tooltip>
         ) : null}
       </div>
     </section>

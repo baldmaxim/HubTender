@@ -1,6 +1,6 @@
 import { FC, useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Skeleton } from 'antd';
-import { runQaQuestionAction, updateQaDecision } from '../../../../lib/api/tenderQa';
+import { updateQaDecision } from '../../../../lib/api/tenderQa';
 import type { IQaDecisionPatch, IQaMe, IQaQuestionItem } from '../../../../lib/api/tenderQa.types';
 import { ConflictMine } from './ConflictMine';
 import { useQuestionMutate } from './hooks/useQuestionMutate';
@@ -20,7 +20,7 @@ interface IQuestionExpandedProps {
   onChanged: () => void;
 }
 
-/** Раскрытие строки: вопрос → ответ заказчика → решение СУ-10 и закрытие. Карточка грузится при раскрытии. */
+/** Раскрытие строки: вопрос → ответ заказчика → решение СУ-10 (необязательное). Карточка грузится при раскрытии. */
 export const QuestionExpanded: FC<IQuestionExpandedProps> = ({ tenderNumber, question, me, onChanged }) => {
   const { data: card, loading, error, reload } = useTenderQaQuestion(tenderNumber, question.id);
   const [mine, setMine] = useState<string | null>(null);
@@ -46,25 +46,11 @@ export const QuestionExpanded: FC<IQuestionExpandedProps> = ({ tenderNumber, que
   const canAnswer =
     current.direction === 'outgoing' && current.status !== 'closed' && current.status !== 'withdrawn';
 
-  const handleSave = (patch: IQaDecisionPatch, mineText: string) =>
-    mutate(() => updateQaDecision(tenderNumber, question.id, rowVersion, patch), mineText);
-
-  /** Сохранить решение (если менялось) и закрыть с row_version из ответа сервера. */
-  const handleClose = async (patch: IQaDecisionPatch, mineText: string): Promise<boolean> => {
+  const handleSave = async (patch: IQaDecisionPatch, mineText: string): Promise<boolean> => {
     setBusy(true);
-    const ok = await mutate(async () => {
-      let version = rowVersion;
-      if (Object.keys(patch).length > 0) version = (await updateQaDecision(tenderNumber, question.id, version, patch)).row_version;
-      await runQaQuestionAction(tenderNumber, question.id, version, 'close');
-    }, mineText);
+    const ok = await mutate(() => updateQaDecision(tenderNumber, question.id, rowVersion, patch), mineText);
     setBusy(false);
     return ok;
-  };
-
-  const handleReopen = async () => {
-    setBusy(true);
-    await mutate(() => runQaQuestionAction(tenderNumber, question.id, rowVersion, 'reopen'));
-    setBusy(false);
   };
 
   const decisionKey = `${current.decision_text ?? ''}|${current.accounted_in_calc}|${current.accounted_note ?? ''}|${current.acknowledged}`;
@@ -99,12 +85,8 @@ export const QuestionExpanded: FC<IQuestionExpandedProps> = ({ tenderNumber, que
         key={decisionKey}
         question={current}
         canDecide={perms.canDecide}
-        canClose={perms.actions.includes('close')}
-        canReopen={perms.actions.includes('reopen')}
         busy={busy}
         onSave={handleSave}
-        onClose={handleClose}
-        onReopen={handleReopen}
       />
     </div>
   );
