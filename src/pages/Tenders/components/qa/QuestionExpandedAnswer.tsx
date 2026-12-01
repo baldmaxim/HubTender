@@ -20,7 +20,7 @@ const latestAnswer = (answers: IQaAnswer[]): IQaAnswer | null =>
 
 /**
  * Плашка «Ответ заказчика» на всю ширину, только для чтения: текст, дата и вложения ответа.
- * Ответы вносит администратор импортом; без ответа — нейтральная плашка «Ответа пока нет».
+ * Ответы вносит администратор импортом; без ответа плашка не выводится.
  */
 export const QuestionExpandedAnswer: FC<IQuestionExpandedAnswerProps> = ({
   tenderNumber,
@@ -29,16 +29,17 @@ export const QuestionExpandedAnswer: FC<IQuestionExpandedAnswerProps> = ({
   refresh,
 }) => {
   const latest = latestAnswer(answers);
+  if (!latest) return null;
 
   return (
-    <section className={`${styles.plate} ${latest ? styles.plateAnswer : styles.plateEmpty}`}>
+    <section className={`${styles.plate} ${styles.plateAnswer}`}>
       <div className={styles.sectionHead}>
         <span className={styles.sectionTitle}>Ответ заказчика</span>
-        {latest ? <span className={styles.meta}>{answerDate(latest)}</span> : null}
+        <span className={styles.meta}>{answerDate(latest)}</span>
       </div>
 
-      {latest ? <div className={styles.fullText}>{latest.text}</div> : <span className={styles.meta}>Ответа пока нет</span>}
-      {latest && latest.attachments.length > 0 ? (
+      <div className={styles.fullText}>{latest.text}</div>
+      {latest.attachments.length > 0 ? (
         <AttachmentList
           tenderNumber={tenderNumber}
           items={latest.attachments}

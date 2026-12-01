@@ -298,11 +298,6 @@
   background: color-mix(in srgb, var(--qa-success) 10%, var(--qa-bg));
 }
 
-.plateEmpty {
-  border-left-color: var(--qa-border);
-  background: var(--qa-fill);
-}
-
 /* Решение СУ-10 — одна строка без плашки. Мобильные: подпись, поле, затем кнопка-галочка. */
 .decisionRow {
   display: grid;
