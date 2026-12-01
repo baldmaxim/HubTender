@@ -30,6 +30,8 @@ func (h *TenderQAHandler) Register(r chi.Router) {
 	r.Put(base+"/clarifications/{cid}/links", h.ReplaceClarificationLinks)
 	r.Post(base+"/clarifications/{cid}/question", h.CreateQuestionFromClarification)
 
+	r.Get(base+"/form", h.DownloadFullForm)
+
 	r.Get(base+"/packages", h.ListPackages)
 	r.Get(base+"/packages/candidates", h.PackageCandidates)
 	r.Post(base+"/packages", h.FormPackage)

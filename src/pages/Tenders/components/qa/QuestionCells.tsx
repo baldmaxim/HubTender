@@ -37,14 +37,25 @@ export const DecisionText = ({ q }: { q: IQaQuestionItem }) =>
 export const AnswerText = ({ q }: { q: IQaQuestionItem }) =>
   q.last_answer ? <span className={styles.clamp}>{q.last_answer.text}</span> : dash;
 
-/** Ячейка вопроса: раздел мелкой строкой сверху (если колонка «Раздел» не включена), текст, скрепка с числом. */
-export const QuestionTextCell = ({ q, showRef }: { q: IQaQuestionItem; showRef: boolean }) => {
+/**
+ * Ячейка вопроса: раздел мелкой строкой сверху (если колонка «Раздел» не включена), текст, скрепка с числом.
+ * В раскрытой строке текст показывается целиком — в раскрытии он не повторяется.
+ */
+export const QuestionTextCell = ({
+  q,
+  showRef,
+  expanded = false,
+}: {
+  q: IQaQuestionItem;
+  showRef: boolean;
+  expanded?: boolean;
+}) => {
   const ref = showRef ? questionRef(q) : '';
   return (
     <div className={styles.qCell}>
       {ref ? <div className={styles.refLine}>{ref}</div> : null}
       <div className={styles.qText}>
-        <span className={styles.clamp}>{q.text}</span>
+        <span className={expanded ? styles.fullText : styles.clamp}>{q.text}</span>
         {q.attachments_count > 0 ? (
           <span className={styles.clip} aria-label={`Вложений: ${q.attachments_count}`}>
             <PaperClipOutlined aria-hidden /> {q.attachments_count}

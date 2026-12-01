@@ -173,8 +173,8 @@ func qaCheckFormQuestions(ctx context.Context, tx pgx.Tx, qs []qaLockedQuestion)
 }
 
 // qaFormAttachments — внешние вложения вопросов (include_attachments): картинки и прочие файлы.
-func qaFormAttachments(ctx context.Context, tx pgx.Tx, tenderNumber string, ids []string) (map[string][]QAFormAttachment, error) {
-	rows, err := tx.Query(ctx, `
+func qaFormAttachments(ctx context.Context, q Querier, files *storage.Storage, tenderNumber string, ids []string) (map[string][]QAFormAttachment, error) {
+	rows, err := q.Query(ctx, `
 		SELECT owner_id::text, file_name, mime, content, storage_key
 		FROM public.tender_qa_attachments
 		WHERE tender_number = $1 AND owner_type = 'question' AND is_external AND owner_id = ANY($2::uuid[])
@@ -184,7 +184,6 @@ func qaFormAttachments(ctx context.Context, tx pgx.Tx, tenderNumber string, ids 
 	}
 	defer rows.Close()
 	out := map[string][]QAFormAttachment{}
-	files := qaFilesFor(tx).files
 	for rows.Next() {
 		var owner string
 		var a QAFormAttachment
@@ -237,7 +236,7 @@ func (r *TenderQARepo) FormPackage(ctx context.Context, tenderNumber, userID str
 		}
 		var atts map[string][]QAFormAttachment
 		if in.IncludeAttachments {
-			if atts, err = qaFormAttachments(ctx, tx, tenderNumber, in.QuestionIDs); err != nil {
+			if atts, err = qaFormAttachments(ctx, tx, qaFilesFor(tx).files, tenderNumber, in.QuestionIDs); err != nil {
 				return err
 			}
 		}

@@ -1,18 +1,15 @@
-import { FC, ReactNode, useEffect, useState } from 'react';
-import { Button, Tooltip } from 'antd';
+import { FC, ReactNode, useState } from 'react';
+import { Button } from 'antd';
 import type { MenuProps } from 'antd';
 import { DownloadOutlined, FileExcelOutlined, UploadOutlined } from '@ant-design/icons';
-import { fetchQaPackageCandidates } from '../../../../lib/api/tenderQaPackages';
+import { useQaFormDownload } from './hooks/useQaFormDownload';
 import { ImportModal } from './ImportModal';
 import { LegacyImportModal } from './LegacyImportModal';
 import { QaMoreMenu } from './QaMoreMenu';
-import { NO_CANDIDATES_TEXT, PackageWizard } from './PackageWizard';
 import type { IQaSectionContext } from './qaSectionTypes';
 
 interface IQaToolbarActionsProps {
   ctx: IQaSectionContext;
-  wizardOpen: boolean;
-  onWizardOpenChange: (open: boolean) => void;
   importOpen: boolean;
   /** Источник, открытый из «Загрузок» (шаг 3); null — новая загрузка. */
   importSourceId: string | null;
@@ -31,11 +28,9 @@ interface IQaToolbarActionsProps {
   isMobile?: boolean;
 }
 
-/** Кнопки тулбара координатора и их панели: мастер пакета, загрузка ответов. */
+/** Кнопки тулбара координатора и их панели: скачивание формы, загрузка ответов, перенос из таблицы. */
 export const QaToolbarActions: FC<IQaToolbarActionsProps> = ({
   ctx,
-  wizardOpen,
-  onWizardOpenChange,
   importOpen,
   importSourceId,
   onImportOpenChange,
@@ -45,32 +40,15 @@ export const QaToolbarActions: FC<IQaToolbarActionsProps> = ({
   extraMenuItems = [],
   isMobile = false,
 }) => {
-  const { tenderNumber, questions } = ctx;
-  const [candidatesCount, setCandidatesCount] = useState<number | null>(null);
+  const { tenderNumber } = ctx;
   const [legacyOpen, setLegacyOpen] = useState(false);
-
-  // Кандидатов считает сервер (версия вопроса и «живой» пакет): перечитываем при любом обновлении списка вопросов.
-  useEffect(() => {
-    let cancelled = false;
-    fetchQaPackageCandidates(tenderNumber)
-      .then((list) => {
-        if (!cancelled) setCandidatesCount(list.length);
-      })
-      .catch(() => {
-        if (!cancelled) setCandidatesCount(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [tenderNumber, questions]);
+  const form = useQaFormDownload(tenderNumber);
 
   const menu = variant === 'menu';
   const downloadButton = (
-    <Tooltip title={candidatesCount === 0 ? NO_CANDIDATES_TEXT : undefined}>
-      <Button icon={<DownloadOutlined />} onClick={() => onWizardOpenChange(true)}>
-        Скачать форму для заказчика
-      </Button>
-    </Tooltip>
+    <Button icon={<DownloadOutlined />} loading={form.loading} onClick={() => void form.download()}>
+      Скачать форму для заказчика
+    </Button>
   );
 
   const menuItems: MenuProps['items'] = [
@@ -80,7 +58,7 @@ export const QaToolbarActions: FC<IQaToolbarActionsProps> = ({
             key: 'download',
             icon: <DownloadOutlined />,
             label: 'Скачать форму для заказчика',
-            onClick: () => onWizardOpenChange(true),
+            onClick: () => void form.download(),
           },
         ]
       : []),
@@ -110,15 +88,6 @@ export const QaToolbarActions: FC<IQaToolbarActionsProps> = ({
         </>
       )}
 
-      <PackageWizard
-        open={wizardOpen}
-        ctx={ctx}
-        onClose={() => onWizardOpenChange(false)}
-        onCreated={() => {
-          void ctx.reloadQuestions();
-          onChanged();
-        }}
-      />
       <ImportModal
         open={importOpen}
         ctx={ctx}

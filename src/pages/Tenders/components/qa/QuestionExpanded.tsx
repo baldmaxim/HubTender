@@ -20,7 +20,7 @@ interface IQuestionExpandedProps {
   onChanged: () => void;
 }
 
-/** Раскрытие строки: вопрос → ответ заказчика → решение СУ-10 (необязательное). Карточка грузится при раскрытии. */
+/** Раскрытие строки: вложения вопроса → ответ заказчика → решение СУ-10. Карточка грузится при раскрытии. */
 export const QuestionExpanded: FC<IQuestionExpandedProps> = ({ tenderNumber, question, me, onChanged }) => {
   const { data: card, loading, error, reload } = useTenderQaQuestion(tenderNumber, question.id);
   const [mine, setMine] = useState<string | null>(null);
@@ -64,9 +64,6 @@ export const QuestionExpanded: FC<IQuestionExpandedProps> = ({ tenderNumber, que
         question={current}
         attachments={card ? card.attachments : null}
         perms={perms}
-        rowVersion={rowVersion}
-        busy={busy}
-        mutate={mutate}
         onAttachmentsChanged={() => void refresh()}
       />
       {loading && !card ? (

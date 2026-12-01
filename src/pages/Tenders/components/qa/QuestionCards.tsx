@@ -48,9 +48,9 @@ export const QuestionCards: FC<IQuestionCardsProps> = ({
                   <QuestionNumber q={q} />
                   <QuestionStatusTag q={q} />
                 </span>
+                <QuestionTextCell q={q} showRef expanded={expanded} />
                 {expanded ? null : (
                   <>
-                    <QuestionTextCell q={q} showRef />
                     <span className={styles.qCardLine}>
                       <span className={styles.muted}>Ответ:</span> <AnswerText q={q} />
                     </span>

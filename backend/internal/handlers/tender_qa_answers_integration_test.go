@@ -39,8 +39,9 @@ func TestTenderQAIntegration_ManualAnswer(t *testing.T) {
 		t.Fatal("нет записи журнала answer.manual")
 	}
 
-	// Участник прикрепляет файл к ответу; в карточке он у ответа.
-	f.upload(f.bob, f.number, "answer", a.ID, "письмо.txt", []byte("текст"), false).want(t, http.StatusCreated)
+	// К ответу файл добавляет только координатор (участнику — 403); в карточке он у ответа.
+	f.upload(f.bob, f.number, "answer", a.ID, "письмо.txt", []byte("текст"), false).want(t, http.StatusForbidden)
+	f.upload(f.coord, f.number, "answer", a.ID, "письмо.txt", []byte("текст"), false).want(t, http.StatusCreated)
 	f.do(f.alice, http.MethodGet, f.base(f.number)+"/questions/"+q.ID, nil).data(t, &card)
 	if len(card.Answers[0].Attachments) != 1 {
 		t.Fatalf("вложений у ответа: %d", len(card.Answers[0].Attachments))

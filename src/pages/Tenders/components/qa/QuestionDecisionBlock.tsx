@@ -1,6 +1,7 @@
 import { FC, KeyboardEvent, useState } from 'react';
 import { Button, Checkbox, Input } from 'antd';
 import type { IQaDecisionPatch, IQaQuestion } from '../../../../lib/api/tenderQa.types';
+import { useUnsavedField } from './hooks/useUnsavedGuard';
 import { formatDateTime } from './qaFormat';
 import styles from './qaQuestions.module.css';
 
@@ -40,6 +41,17 @@ export const QuestionDecisionBlock: FC<IQuestionDecisionBlockProps> = ({
 
   const hasDecision = norm(decision) !== '';
 
+  useUnsavedField(`decision:${question.id}`, {
+    dirty: canDecide && dirty,
+    title: 'Решение не сохранено',
+    save: () => onSave(patch, mine),
+    discard: () => {
+      setDecision(question.decision_text ?? '');
+      setAccounted(question.accounted_in_calc);
+      setNote(question.accounted_note ?? '');
+    },
+  });
+
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && dirty && canDecide && !busy) {
       e.preventDefault();
@@ -48,9 +60,9 @@ export const QuestionDecisionBlock: FC<IQuestionDecisionBlockProps> = ({
   };
 
   return (
-    <section className={styles.section}>
+    <section className={`${styles.plate} ${styles.plateDecision}`}>
       <div className={styles.sectionHead}>
-        <span className={styles.label}>Решение СУ-10</span>
+        <span className={styles.sectionTitle}>Решение СУ-10</span>
         <Checkbox checked={accounted} disabled={!canDecide} onChange={(e) => setAccounted(e.target.checked)}>
           Учтено в расчёте
         </Checkbox>
@@ -63,7 +75,7 @@ export const QuestionDecisionBlock: FC<IQuestionDecisionBlockProps> = ({
         maxLength={32000}
         allowClear
         disabled={!canDecide}
-        placeholder="Решение СУ-10 по ответу или условию Заказчика"
+        placeholder="Решение СУ-10 по ответу или условию Заказчика (Ctrl+Enter — сохранить)"
         aria-label="Решение СУ-10"
       />
       {accounted || note ? (
@@ -84,8 +96,8 @@ export const QuestionDecisionBlock: FC<IQuestionDecisionBlockProps> = ({
       ) : null}
       {question.acknowledged && !hasDecision ? <div className={styles.meta}>Принято к сведению</div> : null}
       <div className={styles.actionsRow}>
-        {canDecide && dirty ? (
-          <Button disabled={busy} onClick={() => void onSave(patch, mine)}>
+        {canDecide ? (
+          <Button type={dirty ? 'primary' : 'default'} disabled={!dirty || busy} onClick={() => void onSave(patch, mine)}>
             Сохранить решение
           </Button>
         ) : null}

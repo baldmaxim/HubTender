@@ -105,6 +105,25 @@ func (h *TenderQAHandler) DownloadPackageFile(w http.ResponseWriter, r *http.Req
 	body.send(w)
 }
 
+// DownloadFullForm handles GET /api/v1/tender-qa/{number}/form: полная форма для заказчика
+// (все вопросы с текущими ответами), собирается на лету; только чтение, любой участник раздела.
+func (h *TenderQAHandler) DownloadFullForm(w http.ResponseWriter, r *http.Request) {
+	sess, ok := h.qaOpen(w, r)
+	if !ok {
+		return
+	}
+	f, err := h.svc.FullForm(r.Context(), sess)
+	if err != nil {
+		qaFail(w, r, err, "failed to build QA full form")
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Type", qaXlsxContentType)
+	w.Header().Set("Content-Disposition", contentDispositionHeader("attachment", f.Name))
+	_, _ = w.Write(f.Content)
+}
+
 // SendPackage handles POST /api/v1/tender-qa/{number}/packages/{pid}/send.
 func (h *TenderQAHandler) SendPackage(w http.ResponseWriter, r *http.Request) {
 	sess, ok := h.qaOpen(w, r)

@@ -72,8 +72,8 @@ func (s *TenderQAService) UploadAttachment(ctx context.Context, sess *QASession,
 	if !repository.IsQAUUID(in.OwnerID) {
 		return nil, qaValidation("Поле owner_id: ожидается UUID")
 	}
-	if in.OwnerType == "import_row" && !sess.Actor.IsCoordinator {
-		return nil, QAForbiddenError("Вложения к строкам импорта добавляет координатор")
+	if (in.OwnerType == "answer" || in.OwnerType == "import_row") && !sess.Actor.IsCoordinator {
+		return nil, QAForbiddenError("Вложения к ответам и строкам импорта добавляет координатор")
 	}
 	if len(in.Data) == 0 {
 		return nil, qaValidation("Файл пустой")

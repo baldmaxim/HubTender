@@ -18,7 +18,8 @@ const AttachmentImage: FC<IAttachmentImageProps> = ({ tenderNumber, id, alt }) =
   const { url, failed } = useQaAttachmentBlobUrl(tenderNumber, id);
   if (failed) return <span className={styles.muted}>Не удалось загрузить превью</span>;
   if (!url) return <span className={styles.muted}>Загрузка превью…</span>;
-  return <Image src={url} alt={alt} className={styles.preview} />;
+  // Миниатюра фиксированного размера; полный размер — по клику (превью antd).
+  return <Image src={url} alt={alt} rootClassName={styles.thumbRoot} className={styles.preview} />;
 };
 
 interface IAttachmentListProps {
@@ -29,7 +30,7 @@ interface IAttachmentListProps {
   onDeleted?: () => void;
 }
 
-/** Вложения: картинки — превью, остальное — «Скачать». Имена файлов только текстом. */
+/** Вложения: картинки — миниатюры (клик — увеличить), остальное — «Скачать». Имена файлов только текстом. */
 export const AttachmentList: FC<IAttachmentListProps> = ({ tenderNumber, items, canDelete, onDeleted }) => {
   const { message } = App.useApp();
   const [busyId, setBusyId] = useState<string | null>(null);

@@ -19,7 +19,7 @@ interface ITenderQaWithToolsProps extends IQaTenderSourceProps {
 
 /**
  * «Вопросы и уточнения» с инструментами координатора: пакеты для заказчика и загрузка ответов.
- * Хранит общее состояние (мастер, импорт, счётчик обновления списков) и собирает слоты TenderQaSection.
+ * Хранит общее состояние (импорт, счётчик обновления списков) и собирает слоты TenderQaSection.
  */
 export const TenderQaWithTools: FC<ITenderQaWithToolsProps> = ({
   registryId,
@@ -30,7 +30,6 @@ export const TenderQaWithTools: FC<ITenderQaWithToolsProps> = ({
   renderLegacyAction,
 }) => {
   const [refreshKey, setRefreshKey] = useState(0);
-  const [wizardOpen, setWizardOpen] = useState(false);
   const [importState, setImportState] = useState<{ open: boolean; sourceId: string | null }>({
     open: false,
     sourceId: null,
@@ -42,8 +41,6 @@ export const TenderQaWithTools: FC<ITenderQaWithToolsProps> = ({
     (ctx: IQaSectionContext) => (
       <QaToolbarActions
         ctx={ctx}
-        wizardOpen={wizardOpen}
-        onWizardOpenChange={setWizardOpen}
         importOpen={importState.open}
         importSourceId={importState.sourceId}
         onImportOpenChange={(open) => setImportState((prev) => ({ open, sourceId: open ? prev.sourceId : null }))}
@@ -51,7 +48,7 @@ export const TenderQaWithTools: FC<ITenderQaWithToolsProps> = ({
         legacyAction={renderLegacyAction?.(ctx)}
       />
     ),
-    [wizardOpen, importState, bump, renderLegacyAction],
+    [importState, bump, renderLegacyAction],
   );
 
   const renderQuestionsTools = useCallback(
@@ -61,8 +58,6 @@ export const TenderQaWithTools: FC<ITenderQaWithToolsProps> = ({
         variant="menu"
         extraMenuItems={extraMenuItems}
         isMobile={isMobile}
-        wizardOpen={wizardOpen}
-        onWizardOpenChange={setWizardOpen}
         importOpen={importState.open}
         importSourceId={importState.sourceId}
         onImportOpenChange={(open) => setImportState((prev) => ({ open, sourceId: open ? prev.sourceId : null }))}
@@ -70,7 +65,7 @@ export const TenderQaWithTools: FC<ITenderQaWithToolsProps> = ({
         legacyAction={renderLegacyAction?.(ctx)}
       />
     ),
-    [wizardOpen, importState, bump, renderLegacyAction],
+    [importState, bump, renderLegacyAction],
   );
 
   const extraSegments = useMemo<IQaExtraSegment[]>(

@@ -60,7 +60,7 @@ export const QuestionsTable: FC<IQuestionsTableProps> = ({
         size="small"
         rowKey="id"
         className={styles.table}
-        columns={buildQuestionColumns({ optional, renderDraft, renderMenu })}
+        columns={buildQuestionColumns({ optional, expandedIds, renderDraft, renderMenu })}
         dataSource={rows}
         loading={loading}
         sticky={{ getContainer: () => scrollRef.current ?? window }}

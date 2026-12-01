@@ -253,8 +253,9 @@
 /* Вложения */
 .attachments {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
+  flex-flow: row wrap;
+  align-items: flex-start;
+  gap: 12px 16px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -263,7 +264,9 @@
 .attachment {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 6px;
+  max-width: 100%;
 }
 
 .attachmentRow {
@@ -279,9 +282,22 @@
   overflow-wrap: anywhere;
 }
 
+/* Миниатюра вложения: фиксированный размер, не растягивается на ширину страницы. */
+.thumbRoot {
+  display: inline-flex;
+  flex: none;
+  width: 120px;
+  height: 90px;
+  border: 1px solid var(--qa-border);
+  border-radius: 6px;
+  background: var(--qa-fill);
+  overflow: hidden;
+}
+
+.thumbRoot :global(img.ant-image-img),
 .preview {
-  max-width: 100%;
-  max-height: 240px;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
 }
 

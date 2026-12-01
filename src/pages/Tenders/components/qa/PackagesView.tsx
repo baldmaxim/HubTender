@@ -1,7 +1,7 @@
 import { FC, ReactElement, useState } from 'react';
 import { App, Button, Empty, Space, Table, Tag, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { CloseCircleOutlined, DownloadOutlined, SendOutlined } from '@ant-design/icons';
+import { CloseCircleOutlined, DownloadOutlined, PlusOutlined, SendOutlined } from '@ant-design/icons';
 import { useIsMobile } from '../../../../hooks/useIsMobile';
 import {
   fetchQaPackageFileBlob,
@@ -12,6 +12,7 @@ import type { IQaPackage } from '../../../../lib/api/tenderQaPackages.types';
 import { useTenderQaPackages } from './hooks/useTenderQaPackages';
 import { PackageCancelModal, PackageSendModal } from './PackageActionModals';
 import { PackageItemsLoader } from './PackageItemsList';
+import { PackageWizard } from './PackageWizard';
 import { saveBlobAsFile } from './qaDownload';
 import { formatDate, formatDateTime, safeHref } from './qaFormat';
 import type { IQaSectionContext } from './qaSectionTypes';
@@ -49,6 +50,7 @@ export const PackagesView: FC<IPackagesViewProps> = ({ ctx, refreshKey, onChange
   const { isMobile } = useIsMobile();
   const { tenderNumber } = ctx;
   const packages = useTenderQaPackages(tenderNumber, refreshKey);
+  const [wizardOpen, setWizardOpen] = useState(false);
   const [sendTarget, setSendTarget] = useState<IQaPackage | null>(null);
   const [cancelTarget, setCancelTarget] = useState<IQaPackage | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
@@ -151,6 +153,11 @@ export const PackagesView: FC<IPackagesViewProps> = ({ ctx, refreshKey, onChange
 
   return (
     <div className={styles.stack}>
+      <div>
+        <Button type="primary" icon={<PlusOutlined />} className={styles.touchBtn} onClick={() => setWizardOpen(true)}>
+          Сформировать пакет
+        </Button>
+      </div>
       {packages.error ? (
         <div className={styles.error}>Не удалось загрузить пакеты: {packages.error.message}</div>
       ) : null}
@@ -205,6 +212,12 @@ export const PackagesView: FC<IPackagesViewProps> = ({ ctx, refreshKey, onChange
         </div>
       )}
 
+      <PackageWizard
+        open={wizardOpen}
+        ctx={ctx}
+        onClose={() => setWizardOpen(false)}
+        onCreated={handleDone}
+      />
       <PackageSendModal tenderNumber={tenderNumber} pkg={sendTarget} onClose={() => setSendTarget(null)} onDone={handleDone} />
       <PackageCancelModal
         tenderNumber={tenderNumber}

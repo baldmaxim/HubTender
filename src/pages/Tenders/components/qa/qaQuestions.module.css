@@ -212,7 +212,7 @@
 .expanded {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 20px;
   min-width: 0;
   padding: 12px;
   animation: qaFadeIn 0.18s ease-out;
@@ -248,6 +248,47 @@
   font-weight: 600;
 }
 
+.sectionTitle {
+  color: var(--qa-text);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* Контейнер, в котором работает Ctrl+V: фокус можно поставить кликом, рамка фокуса не нужна. */
+.pasteScope:focus {
+  outline: none;
+}
+
+/* Плашки раскрытия на всю ширину: ответ заказчика и решение СУ-10; слева полоса акцента. */
+.plate {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--qa-border);
+  border-left-width: 4px;
+  border-radius: var(--qa-radius);
+  background: var(--qa-bg);
+}
+
+.plateAnswer {
+  border-color: color-mix(in srgb, var(--qa-success) 35%, transparent);
+  border-left-color: var(--qa-success);
+  background: color-mix(in srgb, var(--qa-success) 10%, var(--qa-bg));
+}
+
+.plateEmpty {
+  border-left-color: var(--qa-border);
+  background: var(--qa-fill);
+}
+
+/* Решение — нейтральная плашка, чтобы зелёный ответ заказчика оставался главным акцентом. */
+.plateDecision {
+  border-left-color: var(--qa-muted, var(--qa-border));
+  background: var(--qa-fill);
+}
+
 .smallBtn {
   min-width: 44px;
 }
@@ -272,13 +313,6 @@
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-/* Вложения в раскрытии — компактные превью. */
-.compactAtt :global(.ant-image-img) {
-  max-width: 120px;
-  max-height: 72px;
-  object-fit: cover;
 }
 
 /* Очередь файлов: скрепка и миниатюры */
@@ -545,6 +579,7 @@
   .draft :global(.ant-select-selection-search-input),
   .expanded :global(.ant-input),
   .expanded :global(.ant-input-affix-wrapper),
+  .expanded :global(.ant-input-textarea-affix-wrapper),
   .toolbar :global(.ant-input),
   .toolbar :global(.ant-input-affix-wrapper),
   .drawerBody :global(.ant-input),
@@ -572,6 +607,10 @@
     align-items: center;
     min-height: 44px;
     padding: 0 10px;
+  }
+
+  .guardModal :global(.ant-btn) {
+    min-height: 44px;
   }
 
   .expanded :global(.ant-checkbox-wrapper) {

@@ -328,3 +328,14 @@ export async function deleteQaAttachment(number: string, id: string): Promise<vo
     method: 'DELETE',
   });
 }
+
+/** Имя файла формы по умолчанию (apiFetch не отдаёт заголовок Content-Disposition). */
+export const getQaFormFileName = (number: string): string => `${number} Вопросы и ответы.xlsx`;
+
+/** Полная форма для заказчика (xlsx): все вопросы с ответами, без побочных эффектов. */
+export function fetchQaFormBlob(number: string): Promise<Blob> {
+  return apiFetch<Blob>(`${base(number)}/form`, {
+    asBlob: true,
+    timeoutMs: FILE_TIMEOUT_MS,
+  });
+}

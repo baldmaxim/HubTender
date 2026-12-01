@@ -1,11 +1,8 @@
-import { FC, KeyboardEvent, useState } from 'react';
-import { Alert, Button, Input } from 'antd';
-import { EditOutlined } from '@ant-design/icons';
-import { patchQaQuestion } from '../../../../lib/api/tenderQa';
+import { FC, useRef } from 'react';
+import { Alert } from 'antd';
 import type { IQaAttachmentMeta, IQaQuestion } from '../../../../lib/api/tenderQa.types';
 import { AttachmentList } from './AttachmentList';
 import { AttachmentUpload } from './AttachmentUpload';
-import { questionRef } from './qaFormat';
 import type { IQuestionPermissions } from './questionRules';
 import styles from './qaQuestions.module.css';
 
@@ -15,112 +12,53 @@ interface IQuestionExpandedTextProps {
   /** null — карточка ещё грузится (вложения не показываем). */
   attachments: IQaAttachmentMeta[] | null;
   perms: IQuestionPermissions;
-  rowVersion: number;
-  busy: boolean;
-  mutate: (run: () => Promise<unknown>, mineText?: string) => Promise<boolean>;
   onAttachmentsChanged: () => void;
 }
 
-/** Секция «Вопрос» в раскрытии строки: текст (правка на месте), реквизиты, вложения. */
+/** Файлы вопроса можно добавлять только до отправки заказчику. */
+const UPLOAD_STATUSES: IQaQuestion['status'][] = ['draft', 'review', 'ready'];
+
+/**
+ * Секция вопроса в раскрытии: причины снятия/возврата и вложения. Текст вопроса здесь не повторяется —
+ * он в строке; правка текста — «Подробнее». Добавление файлов (кнопка, Ctrl+V) — только до отправки.
+ */
 export const QuestionExpandedText: FC<IQuestionExpandedTextProps> = ({
   tenderNumber,
   question,
   attachments,
   perms,
-  rowVersion,
-  busy,
-  mutate,
   onAttachmentsChanged,
 }) => {
-  const [editing, setEditing] = useState(false);
-  const [text, setText] = useState(question.text);
+  const sectionRef = useRef<HTMLElement>(null);
+  const hasFiles = attachments !== null && attachments.length > 0;
+  const canUpload = attachments !== null && UPLOAD_STATUSES.includes(question.status);
+  const withdrawn = question.status === 'withdrawn' && Boolean(question.withdraw_reason);
+  const returned = question.status === 'draft' && Boolean(question.return_reason);
 
-  const ref = questionRef(question);
-  const save = async () => {
-    const next = text.trim();
-    if (!next || next === question.text.trim()) {
-      setEditing(false);
-      return;
-    }
-    const ok = await mutate(() => patchQaQuestion(tenderNumber, question.id, rowVersion, { text: next }), next);
-    if (ok) setEditing(false);
-  };
-
-  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-      e.preventDefault();
-      void save();
-    } else if (e.key === 'Escape') {
-      e.stopPropagation();
-      setEditing(false);
-    }
-  };
+  if (!hasFiles && !canUpload && !withdrawn && !returned) return null;
 
   return (
-    <section className={styles.section}>
-      <div className={styles.sectionHead}>
-        <span className={styles.label}>Вопрос</span>
-        {ref ? <span className={styles.meta}>{ref}</span> : null}
-        {perms.canEditExternal && !editing ? (
-          <Button
-            type="text"
-            size="small"
-            className={styles.smallBtn}
-            icon={<EditOutlined />}
-            aria-label="Править текст вопроса"
-            onClick={() => {
-              setText(question.text);
-              setEditing(true);
-            }}
-          >
-            править
-          </Button>
-        ) : null}
-      </div>
-      {question.status === 'withdrawn' && question.withdraw_reason ? (
-        <Alert type="error" showIcon message="Вопрос снят" description={question.withdraw_reason} />
-      ) : null}
-      {question.status === 'draft' && question.return_reason ? (
+    <section ref={sectionRef} tabIndex={-1} className={`${styles.section} ${styles.pasteScope}`}>
+      {withdrawn ? <Alert type="error" showIcon message="Вопрос снят" description={question.withdraw_reason} /> : null}
+      {returned ? (
         <Alert type="warning" showIcon message="Возвращён в черновик" description={question.return_reason} />
       ) : null}
-      {editing ? (
-        <>
-          <Input.TextArea
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={handleKeyDown}
-            autoFocus
-            autoSize={{ minRows: 2, maxRows: 12 }}
-            maxLength={32000}
-            allowClear
-            aria-label="Текст вопроса"
-          />
-          <div className={styles.actionsRow}>
-            <Button onClick={() => setEditing(false)}>Отмена</Button>
-            <Button type="primary" disabled={busy || !text.trim()} onClick={() => void save()}>
-              Сохранить
-            </Button>
-          </div>
-        </>
-      ) : (
-        <div className={styles.fullText}>{question.text}</div>
-      )}
-      {attachments && attachments.length > 0 ? (
-        <div className={styles.compactAtt}>
-          <AttachmentList
-            tenderNumber={tenderNumber}
-            items={attachments}
-            canDelete={perms.canDeleteAttachment}
-            onDeleted={onAttachmentsChanged}
-          />
-        </div>
+      {hasFiles || canUpload ? <span className={styles.sectionTitle}>Вложения вопроса</span> : null}
+      {hasFiles ? (
+        <AttachmentList
+          tenderNumber={tenderNumber}
+          items={attachments}
+          canDelete={perms.canDeleteAttachment}
+          onDeleted={onAttachmentsChanged}
+        />
       ) : null}
-      {attachments && question.status !== 'withdrawn' ? (
+      {canUpload ? (
         <AttachmentUpload
           tenderNumber={tenderNumber}
           ownerType="question"
           ownerId={question.id}
           showExternal
+          pasteScopeRef={sectionRef}
           onUploaded={onAttachmentsChanged}
         />
       ) : null}

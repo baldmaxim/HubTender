@@ -1,13 +1,15 @@
 import { FC, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { App } from 'antd';
+import { App, Button } from 'antd';
 import type { MenuProps } from 'antd';
-import { ColumnWidthOutlined, FilterOutlined } from '@ant-design/icons';
+import { ColumnWidthOutlined, DownloadOutlined, FilterOutlined } from '@ant-design/icons';
 import { useIsMobile } from '../../../../hooks/useIsMobile';
 import { runQaQuestionAction, updateQaDecision } from '../../../../lib/api/tenderQa';
 import type { IQaMe, IQaErrorInfo, IQaQuestionItem, IQaUser, QaQuestionAction } from '../../../../lib/api/tenderQa.types';
+import { useQaFormDownload } from './hooks/useQaFormDownload';
 import { useQuestionColumns } from './hooks/useQuestionColumns';
 import { useQuestionDraft } from './hooks/useQuestionDraft';
 import { useQuestionMutate } from './hooks/useQuestionMutate';
+import { useUnsavedGuard } from './hooks/useUnsavedGuard';
 import { QaMoreMenu } from './QaMoreMenu';
 import { DRAFT_ROW, type TQuestionRow } from './questionRows';
 import { QuestionActions } from './QuestionActions';
@@ -42,7 +44,7 @@ interface IQuestionsViewProps {
   error: IQaErrorInfo | null;
   /** Перечитать список вопросов. */
   onReload: () => Promise<void>;
-  /** Правая часть тулбара (для координатора: «Скачать форму» и «⋯» с его пунктами). */
+  /** Правая часть тулбара (для координатора: «Скачать форму» и «⋯» с его пунктами); иначе — форма и «⋯». */
   renderTools?: (extraMenuItems: MenuProps['items'], isMobile: boolean) => ReactNode;
 }
 
@@ -65,6 +67,8 @@ export const QuestionsView: FC<IQuestionsViewProps> = ({
 }) => {
   const { message } = App.useApp();
   const { isMobile } = useIsMobile();
+  const guard = useUnsavedGuard();
+  const form = useQaFormDownload(tenderNumber);
   const scrollRef = useRef<HTMLDivElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
   const [filters, setFilters] = useState<IQuestionFilters>(EMPTY_QUESTION_FILTERS);
@@ -103,8 +107,9 @@ export const QuestionsView: FC<IQuestionsViewProps> = ({
   };
 
   const toggle = useCallback(
-    (id: string) => setExpandedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id])),
-    [],
+    (id: string) =>
+      guard(() => setExpandedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))),
+    [guard],
   );
 
   const refresh = useCallback(async () => {
@@ -166,7 +171,7 @@ export const QuestionsView: FC<IQuestionsViewProps> = ({
       question={q}
       perms={getQuestionPermissions(q, me)}
       onAction={(action, reason) => handleAction(q, action, reason)}
-      onDetails={(mode) => setDetails({ id: q.id, mode })}
+      onDetails={(mode) => guard(() => setDetails({ id: q.id, mode }))}
     />
   );
 
@@ -178,7 +183,23 @@ export const QuestionsView: FC<IQuestionsViewProps> = ({
     { key: 'columns', icon: <ColumnWidthOutlined />, label: 'Настройка колонок', onClick: () => setColumnsOpen(true) },
     { key: 'filters', icon: <FilterOutlined />, label: 'Фильтры…', onClick: () => setFiltersOpen(true) },
   ];
-  const tools = renderTools ? renderTools(extraMenuItems, isMobile) : <QaMoreMenu items={extraMenuItems} />;
+  // Без renderTools (не координатор): «Скачать форму для заказчика» доступна всем участникам.
+  const defaultTools = isMobile ? (
+    <QaMoreMenu
+      items={[
+        { key: 'form', icon: <DownloadOutlined />, label: 'Скачать форму для заказчика', onClick: () => void form.download() },
+        ...extraMenuItems,
+      ]}
+    />
+  ) : (
+    <>
+      <Button icon={<DownloadOutlined />} loading={form.loading} onClick={() => void form.download()}>
+        Скачать форму для заказчика
+      </Button>
+      <QaMoreMenu items={extraMenuItems} />
+    </>
+  );
+  const tools = renderTools ? renderTools(extraMenuItems, isMobile) : defaultTools;
 
   return (
     <div className={pageStyles.questionsView}>

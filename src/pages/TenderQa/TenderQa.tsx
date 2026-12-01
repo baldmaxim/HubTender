@@ -1,6 +1,8 @@
 import { CSSProperties, FC, useCallback, useMemo } from 'react';
 import { Empty, Select, Spin, theme } from 'antd';
 import { useSearchParams } from 'react-router-dom';
+import { useUnsavedGuard } from '../Tenders/components/qa/hooks/useUnsavedGuard';
+import { UnsavedGuardProvider } from '../Tenders/components/qa/UnsavedGuardProvider';
 import { renderLegacyImportAction } from '../Tenders/components/qa/renderLegacyImportAction';
 import { TenderQaWithTools } from '../Tenders/components/qa/TenderQaWithTools';
 import type { IQaTenderMeta, TQaSegment } from '../Tenders/components/qa/qaSectionTypes';
@@ -17,8 +19,9 @@ const parseSegment = (value: string | null): TQaSegment =>
  * Тендер и сегмент живут в адресе: ссылка с другим тендером пересоздаёт вкладку (identityParam), выбор
  * тендера в шапке и переключение сегментов меняют адрес внутри вкладки.
  */
-const TenderQa: FC = () => {
+const TenderQaPage: FC = () => {
   const { token } = theme.useToken();
+  const guard = useUnsavedGuard();
   const [searchParams, setSearchParams] = useSearchParams();
   const tender = searchParams.get('tender') ?? '';
   const segment = parseSegment(searchParams.get('tab'));
@@ -46,12 +49,12 @@ const TenderQa: FC = () => {
   );
 
   const selectTender = useCallback(
-    (number: string | undefined) => setSearchParams(number ? { tender: number } : {}),
-    [setSearchParams],
+    (number: string | undefined) => guard(() => setSearchParams(number ? { tender: number } : {})),
+    [setSearchParams, guard],
   );
   const selectSegment = useCallback(
-    (next: TQaSegment) => setSearchParams({ tender, tab: next }, { replace: true }),
-    [setSearchParams, tender],
+    (next: TQaSegment) => guard(() => setSearchParams({ tender, tab: next }, { replace: true })),
+    [setSearchParams, tender, guard],
   );
 
   return (
@@ -116,5 +119,12 @@ const TenderQa: FC = () => {
     </div>
   );
 };
+
+/** Страница в охране несохранённых полей (решение СУ-10, ответ заказчика): смена тендера и вкладки спрашивает. */
+const TenderQa: FC = () => (
+  <UnsavedGuardProvider>
+    <TenderQaPage />
+  </UnsavedGuardProvider>
+);
 
 export default TenderQa;

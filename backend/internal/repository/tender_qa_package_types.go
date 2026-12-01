@@ -125,3 +125,17 @@ type QAPackageDownload struct {
 	// Open — ленивое открытие тела из S3 (Content тогда пуст).
 	Open FileOpener
 }
+
+// QAFullFormQuestion — вопрос полной формы: текущая версия и текущий ответ заказчика.
+type QAFullFormQuestion struct {
+	QAFormQuestion
+	Answer string
+}
+
+// QAFullFormData — данные полной формы для заказчика (только чтение, пакет не создаётся).
+type QAFullFormData struct {
+	TenderNumber string
+	BuiltAt      time.Time
+	Requisites   QARequisites
+	Questions    []QAFullFormQuestion
+}

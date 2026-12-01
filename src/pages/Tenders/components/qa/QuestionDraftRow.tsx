@@ -6,7 +6,8 @@ import { createQaQuestion, getQaErrorInfo, uploadQaAttachment } from '../../../.
 import type { IQaQuestionCreate, IQaQuestionItem, IQaUser, QaDirection } from '../../../../lib/api/tenderQa.types';
 import type { IQuestionDraft } from './hooks/useQuestionDraft';
 import { AttachmentQueue } from './AttachmentQueue';
-import { appendQueued, filesFromClipboard } from './qaFiles';
+import { usePasteFiles } from './hooks/usePasteFiles';
+import { appendQueued } from './qaFiles';
 import { SECTION_SUGGESTIONS } from './statusMeta';
 import styles from './qaQuestions.module.css';
 
@@ -43,6 +44,7 @@ export const QuestionDraftRow: FC<IQuestionDraftRowProps> = ({
 }) => {
   const { message } = App.useApp();
   const textRef = useRef<TextAreaRef>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const [saving, setSaving] = useState(false);
   const [more, setMore] = useState(false);
   const [dragOver, setDragOver] = useState(false);
@@ -56,6 +58,9 @@ export const QuestionDraftRow: FC<IQuestionDraftRowProps> = ({
   const userOptions = useMemo(() => users.map((u) => ({ value: u.id, label: u.full_name })), [users]);
 
   const addFiles = (files: File[]) => setQueue(appendQueued(queue, files, true, (text) => message.error(text)));
+
+  // Ctrl+V: файл или скриншот из буфера — в очередь, где бы в строке ни стоял фокус (и при фокусе на странице).
+  usePasteFiles(rootRef, addFiles, { fallbackToBody: true });
 
   const save = async () => {
     const text = values.text.trim();
@@ -122,7 +127,9 @@ export const QuestionDraftRow: FC<IQuestionDraftRowProps> = ({
 
   return (
     <div
-      className={`${styles.draft} ${dragOver ? styles.draftDrop : ''}`}
+      ref={rootRef}
+      tabIndex={-1}
+      className={`${styles.draft} ${styles.pasteScope} ${dragOver ? styles.draftDrop : ''}`}
       role="group"
       aria-label="Новый вопрос"
       onKeyDown={handleKeyDown}
@@ -140,12 +147,6 @@ export const QuestionDraftRow: FC<IQuestionDraftRowProps> = ({
         ref={textRef}
         value={values.text}
         onChange={(e) => setValue('text', e.target.value)}
-        onPaste={(e) => {
-          const files = filesFromClipboard(e.clipboardData);
-          if (files.length === 0) return;
-          e.preventDefault();
-          addFiles(files);
-        }}
         autoFocus
         autoSize={{ minRows: 2, maxRows: 8 }}
         maxLength={32000}

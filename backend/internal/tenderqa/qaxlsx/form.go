@@ -28,13 +28,14 @@ var formWidths = []float64{6, 28, 70, 30, 60, 18}
 
 // Геометрия для строк с картинками.
 const (
-	charsPerLine    = 75    // оценка символов в строке колонки «Вопрос» (ширина 70)
-	pointsPerLine   = 15.0  // высота строки текста, pt
-	maxRowPoints    = 400.0 // предел высоты строки Excel — 409,5 pt
-	pxPerPoint      = 4.0 / 3.0
-	maxImageWidthPx = 480.0
-	minImageScale   = 0.2
-	imageGapPx      = 6.0
+	charsPerLine       = 75    // оценка символов в строке колонки «Вопрос» (ширина 70)
+	answerCharsPerLine = 64    // то же для колонки «Ответ заказчика» (ширина 60)
+	pointsPerLine      = 15.0  // высота строки текста, pt
+	maxRowPoints       = 400.0 // предел высоты строки Excel — 409,5 pt
+	pxPerPoint         = 4.0 / 3.0
+	maxImageWidthPx    = 480.0
+	minImageScale      = 0.2
+	imageGapPx         = 6.0
 )
 
 // FormImage — картинка вопроса для колонки «Вопрос».
@@ -52,6 +53,7 @@ type FormRow struct {
 	Text       string
 	Basis      string
 	Note       string // пояснение для заказчика, выгружается только при IncludeNotes
+	Answer     string // текущий ответ заказчика; пусто — ячейка остаётся для заполнения
 	Images     []FormImage
 }
 
@@ -61,7 +63,7 @@ type FormInput struct {
 	ObjectAddress   string
 	ClientName      string
 	TenderNumber    string
-	PackageNumber   int
+	PackageNumber   int // 0 — полная форма без пакета: в шапке нет номера и ID пакета
 	PackageDate     time.Time
 	PackagePublicID string
 	IncludeNotes    bool
@@ -176,8 +178,12 @@ func writeFormTitle(f *excelize.File, sh string, in FormInput, st formStyles) er
 	if n := strings.TrimSpace(CleanText(in.TenderNumber)); n != "" {
 		line3 = append(line3, "Тендер № "+n+".")
 	}
-	line3 = append(line3, fmt.Sprintf("Пакет вопросов № %d от %s.", in.PackageNumber, in.PackageDate.Format("02.01.2006")))
-	line3 = append(line3, "ID пакета: "+CleanText(in.PackagePublicID))
+	if in.PackageNumber == 0 {
+		line3 = append(line3, "Все вопросы и ответы на "+in.PackageDate.Format("02.01.2006")+".")
+	} else {
+		line3 = append(line3, fmt.Sprintf("Пакет вопросов № %d от %s.", in.PackageNumber, in.PackageDate.Format("02.01.2006")))
+		line3 = append(line3, "ID пакета: "+CleanText(in.PackagePublicID))
+	}
 
 	lines := []string{"Вопросы участника тендера (ООО «СУ-10»)", object, strings.Join(line3, " ")}
 	for i, text := range lines {
@@ -217,6 +223,9 @@ func writeFormRow(f *excelize.File, sh string, r int, row FormRow, withNotes boo
 	strs := map[int]string{
 		2: CleanText(row.Ref), 3: text, 4: CleanText(row.Basis), 6: CleanText(row.ExternalID),
 	}
+	if answer := CleanText(row.Answer); answer != "" {
+		strs[5] = truncateRunes(answer, MaxCellRunes)
+	}
 	for col, v := range strs {
 		if err := f.SetCellStr(sh, cell(col), v); err != nil {
 			return err
@@ -236,6 +245,7 @@ func writeFormRow(f *excelize.File, sh string, r int, row FormRow, withNotes boo
 	for _, p := range pics {
 		total += (p.heightPx + imageGapPx) / pxPerPoint
 	}
+	total = max(total, estimateTextPoints(CleanText(row.Answer))*charsPerLine/answerCharsPerLine)
 	if err := f.SetRowHeight(sh, r, min(total+4, 409)); err != nil {
 		return err
 	}

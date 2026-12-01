@@ -12,6 +12,7 @@ const dash = <span className={styles.muted}>—</span>;
 
 interface IBuildColumnsArgs {
   optional: OptionalColumnKey[];
+  expandedIds: string[];
   renderDraft: () => ReactNode;
   renderMenu: (q: IQaQuestionItem) => ReactNode;
 }
@@ -43,7 +44,7 @@ const OPTIONAL_DEFS: Record<OptionalColumnKey, TColumn> = {
 };
 
 /** Колонки таблицы вопросов; строка-черновик занимает все колонки после «№» (colSpan). */
-export const buildQuestionColumns = ({ optional, renderDraft, renderMenu }: IBuildColumnsArgs): ColumnsType<TQuestionRow> => {
+export const buildQuestionColumns = ({ optional, expandedIds, renderDraft, renderMenu }: IBuildColumnsArgs): ColumnsType<TQuestionRow> => {
   const showRef = !optional.includes('ref');
   const columns: ColumnsType<TQuestionRow> = [
     {
@@ -54,7 +55,7 @@ export const buildQuestionColumns = ({ optional, renderDraft, renderMenu }: IBui
     {
       title: 'Вопрос',
       width: '38%',
-      render: (_v, row) => (isDraftRow(row) ? renderDraft() : <QuestionTextCell q={row} showRef={showRef} />),
+      render: (_v, row) => (isDraftRow(row) ? renderDraft() : <QuestionTextCell q={row} showRef={showRef} expanded={expandedIds.includes(row.id)} />),
     },
     { title: 'Ответ', width: '24%', render: real((q) => <AnswerText q={q} />) },
     { title: 'Решение СУ-10', width: '24%', render: real((q) => <DecisionText q={q} />) },
