@@ -1133,3 +1133,19 @@ CREATE INDEX IF NOT EXISTS idx_tender_qa_audit_entity
     ON public.tender_qa_audit (tender_number, entity_type, entity_id, at DESC);
 
 
+
+-- ─── БСМ по тендеру (см. incremental/2026_12_tender_bsm.sql) ───────────────────────
+ALTER TABLE public.tender_bsm_items ADD CONSTRAINT tender_bsm_items_pkey
+    PRIMARY KEY (id);
+ALTER TABLE public.tender_bsm_items ADD CONSTRAINT tender_bsm_items_tender_id_fkey
+    FOREIGN KEY (tender_id) REFERENCES public.tenders(id) ON DELETE CASCADE;
+ALTER TABLE public.tender_bsm_items ADD CONSTRAINT tender_bsm_items_material_name_id_fkey
+    FOREIGN KEY (material_name_id) REFERENCES public.material_names(id) ON DELETE SET NULL;
+ALTER TABLE public.tender_bsm_items ADD CONSTRAINT tender_bsm_items_detail_cost_category_id_fkey
+    FOREIGN KEY (detail_cost_category_id) REFERENCES public.detail_cost_categories(id) ON DELETE SET NULL;
+ALTER TABLE public.tender_bsm_items ADD CONSTRAINT tender_bsm_items_price_nonneg
+    CHECK (price_per_unit >= 0);
+ALTER TABLE public.tender_bsm_items ADD CONSTRAINT tender_bsm_items_name_not_blank
+    CHECK (btrim(name) <> '');
+ALTER TABLE public.tender_bsm_items ADD CONSTRAINT tender_bsm_items_seed_uniq
+    UNIQUE (tender_id, seed_key);

@@ -1,0 +1,414 @@
+package services
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"regexp"
+	"sort"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/su10/hubtender/backend/internal/calc"
+	"github.com/su10/hubtender/backend/internal/repository"
+)
+
+// БСМ (базовая стоимость материалов) по тендеру: посев строк из материалов
+// расчёта, обновление из расчёта и правки пользователя.
+
+const (
+	tenderBsmNameMaxRunes  = 1000
+	tenderBsmUnitMaxRunes  = 50
+	tenderBsmLinkMaxRunes  = 2000
+	tenderBsmPriceMax      = 1e12
+	tenderBsmMaxDeleteIDs  = 2000
+	tenderBsmEmptyName     = "(без наименования)"
+	tenderBsmMaterialMain  = "основн."
+	tenderBsmMaterialAux   = "вспомогат."
+	tenderBsmQuantityScale = 1e6 // шум float при суммировании срезается до 6 знаков
+)
+
+var tenderBsmUUIDRe = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+// TenderBsmValidationError — ошибка проверки пользовательских данных (HTTP 400).
+type TenderBsmValidationError struct {
+	Message string
+}
+
+func (e *TenderBsmValidationError) Error() string { return e.Message }
+
+func bsmInvalid(format string, args ...any) error {
+	return &TenderBsmValidationError{Message: fmt.Sprintf(format, args...)}
+}
+
+// IsTenderBsmUUID — каноничная запись UUID (8-4-4-4-12).
+func IsTenderBsmUUID(s string) bool { return tenderBsmUUIDRe.MatchString(s) }
+
+// ─── Посев ────────────────────────────────────────────────────────────────
+
+type bsmGroupAcc struct {
+	group   repository.TenderBsmSeedGroup
+	hasMain bool
+	hasAux  bool
+	links   map[string]int
+}
+
+// BuildTenderBsmSeed группирует материалы расчёта в строки БСМ.
+//
+// Цена за единицу = unit_rate × курс + доставка за ед. (тем же calc, что считает
+// итоги расчёта). Нет курса валюты — посев не падает: цена = total_amount /
+// эффективное количество (или 0). Группа: материал + затрата + единица + цена в
+// копейках; количество группы — сумма эффективных количеств (с коэффициентом
+// расхода, как в calc.CalculateBoqItemTotalAmount). Результат отсортирован по
+// seed_key. Порядок суммирования — порядок входа (репозиторий отдаёт ORDER BY id).
+func BuildTenderBsmSeed(rows []repository.TenderBsmSourceRow, rates calc.CurrencyRates) []repository.TenderBsmSeedGroup {
+	accs := make(map[string]*bsmGroupAcc)
+
+	for _, row := range rows {
+		coef := 1.0
+		if !row.HasParent && row.ConsumptionCoefficient != nil && *row.ConsumptionCoefficient != 0 {
+			coef = *row.ConsumptionCoefficient
+		}
+		qty := 0.0
+		if row.Quantity != nil {
+			qty = *row.Quantity
+		}
+		effQty := qty * coef
+
+		price := bsmUnitPrice(row, effQty, rates)
+		cents := int64(math.Round(price * 100))
+		price = float64(cents) / 100
+
+		key := fmt.Sprintf("%s|%s|%s|%d", derefStr(row.MaterialNameID), derefStr(row.DetailCostCategoryID), row.Unit, cents)
+		acc, ok := accs[key]
+		if !ok {
+			name := strings.TrimSpace(row.Name)
+			if name == "" {
+				name = tenderBsmEmptyName
+			}
+			acc = &bsmGroupAcc{
+				group: repository.TenderBsmSeedGroup{
+					SeedKey:              key,
+					MaterialNameID:       row.MaterialNameID,
+					DetailCostCategoryID: row.DetailCostCategoryID,
+					Name:                 name,
+					UnitCode:             row.Unit,
+					PricePerUnit:         price,
+				},
+				links: map[string]int{},
+			}
+			accs[key] = acc
+		}
+		acc.group.Quantity += effQty
+		acc.group.UsageCount++
+		if row.MaterialType != nil {
+			switch *row.MaterialType {
+			case tenderBsmMaterialMain:
+				acc.hasMain = true
+			case tenderBsmMaterialAux:
+				acc.hasAux = true
+			}
+		}
+		if row.QuoteLink != nil && *row.QuoteLink != "" {
+			acc.links[*row.QuoteLink]++
+		}
+	}
+
+	out := make([]repository.TenderBsmSeedGroup, 0, len(accs))
+	for _, acc := range accs {
+		g := acc.group
+		g.Quantity = math.Round(g.Quantity*tenderBsmQuantityScale) / tenderBsmQuantityScale
+		switch {
+		case acc.hasMain:
+			t := tenderBsmMaterialMain
+			g.MaterialType = &t
+		case acc.hasAux:
+			t := tenderBsmMaterialAux
+			g.MaterialType = &t
+		}
+		g.QuoteLink = bsmModeLink(acc.links)
+		out = append(out, g)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].SeedKey < out[j].SeedKey })
+	return out
+}
+
+// bsmUnitPrice — цена за единицу в рублях до округления.
+func bsmUnitPrice(row repository.TenderBsmSourceRow, effQty float64, rates calc.CurrencyRates) float64 {
+	in := calc.BoqItemAmountInput{
+		BoqItemType:    calc.BoqMat,
+		UnitRate:       row.UnitRate,
+		DeliveryAmount: row.DeliveryAmount,
+	}
+	if row.CurrencyType != nil {
+		in.CurrencyType = *row.CurrencyType
+	}
+	if row.DeliveryPriceType != nil {
+		in.DeliveryPriceType = *row.DeliveryPriceType
+	}
+
+	rate, err := calc.GetCurrencyRateFromTender(in.CurrencyType, rates)
+	if err == nil {
+		var delivery float64
+		delivery, err = calc.CalculateDeliveryUnitCost(in, rates)
+		if err == nil {
+			unitRate := 0.0
+			if row.UnitRate != nil {
+				unitRate = *row.UnitRate
+			}
+			return unitRate*rate + delivery
+		}
+	}
+	var fx *calc.MissingFXRateError
+	if errors.As(err, &fx) && effQty > 0 && row.TotalAmount != nil {
+		return *row.TotalAmount / effQty
+	}
+	return 0
+}
+
+// bsmModeLink — самая частая ссылка; при равенстве — лексикографически меньшая.
+func bsmModeLink(links map[string]int) *string {
+	best, bestN := "", 0
+	for l, n := range links {
+		if n > bestN || (n == bestN && l < best) {
+			best, bestN = l, n
+		}
+	}
+	if bestN == 0 {
+		return nil
+	}
+	return &best
+}
+
+func derefStr(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+// ─── Проверка пользовательских данных ────────────────────────────────────
+
+// ValidateTenderBsmName — наименование: trim, непусто, ≤1000 символов.
+func ValidateTenderBsmName(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "", bsmInvalid("Наименование не может быть пустым")
+	}
+	if utf8.RuneCountInString(s) > tenderBsmNameMaxRunes {
+		return "", bsmInvalid("Наименование длиннее %d символов", tenderBsmNameMaxRunes)
+	}
+	return s, nil
+}
+
+// ValidateTenderBsmUnit — единица: trim, непусто, ≤50 символов.
+func ValidateTenderBsmUnit(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "", bsmInvalid("Единица измерения не может быть пустой")
+	}
+	if utf8.RuneCountInString(s) > tenderBsmUnitMaxRunes {
+		return "", bsmInvalid("Единица измерения длиннее %d символов", tenderBsmUnitMaxRunes)
+	}
+	return s, nil
+}
+
+// ValidateTenderBsmPrice — цена: конечная, 0…1e12, округляется до копеек.
+func ValidateTenderBsmPrice(v float64) (float64, error) {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0, bsmInvalid("Цена должна быть числом")
+	}
+	if v < 0 {
+		return 0, bsmInvalid("Цена не может быть отрицательной")
+	}
+	if v > tenderBsmPriceMax {
+		return 0, bsmInvalid("Цена слишком велика")
+	}
+	return math.Round(v*100) / 100, nil
+}
+
+// NormalizeTenderBsmQuoteLink — ссылка: trim, ≤2000 символов, пустая → nil.
+func NormalizeTenderBsmQuoteLink(s string) (*string, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return nil, nil
+	}
+	if utf8.RuneCountInString(s) > tenderBsmLinkMaxRunes {
+		return nil, bsmInvalid("Ссылка длиннее %d символов", tenderBsmLinkMaxRunes)
+	}
+	return &s, nil
+}
+
+// NormalizeTenderBsmCostID — id затраты: пустой → nil, иначе валидный UUID.
+func NormalizeTenderBsmCostID(s string) (*string, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return nil, nil
+	}
+	if !IsTenderBsmUUID(s) {
+		return nil, bsmInvalid("Некорректный идентификатор затраты")
+	}
+	return &s, nil
+}
+
+// ValidateTenderBsmIDs — 1…2000 валидных UUID строк.
+func ValidateTenderBsmIDs(ids []string) ([]string, error) {
+	if len(ids) == 0 {
+		return nil, bsmInvalid("Не выбрано ни одной строки")
+	}
+	if len(ids) > tenderBsmMaxDeleteIDs {
+		return nil, bsmInvalid("Слишком много строк за раз (максимум %d)", tenderBsmMaxDeleteIDs)
+	}
+	for _, id := range ids {
+		if !IsTenderBsmUUID(id) {
+			return nil, bsmInvalid("Некорректный идентификатор строки")
+		}
+	}
+	return ids, nil
+}
+
+// TenderBsmCreateInput — тело POST …/bsm/items.
+type TenderBsmCreateInput struct {
+	Name                 string  `json:"name"`
+	UnitCode             string  `json:"unit_code"`
+	PricePerUnit         float64 `json:"price_per_unit"`
+	QuoteLink            string  `json:"quote_link"`
+	DetailCostCategoryID string  `json:"detail_cost_category_id"`
+}
+
+// TenderBsmUpdateInput — тело PATCH …/bsm/items/{itemId}; nil — поле не передано.
+type TenderBsmUpdateInput struct {
+	Name         *string  `json:"name"`
+	UnitCode     *string  `json:"unit_code"`
+	PricePerUnit *float64 `json:"price_per_unit"`
+	QuoteLink    *string  `json:"quote_link"`
+}
+
+// ValidateTenderBsmCreate проверяет и нормализует ручную строку.
+func ValidateTenderBsmCreate(in TenderBsmCreateInput) (repository.TenderBsmCreate, error) {
+	var out repository.TenderBsmCreate
+	var err error
+	if out.Name, err = ValidateTenderBsmName(in.Name); err != nil {
+		return out, err
+	}
+	if out.UnitCode, err = ValidateTenderBsmUnit(in.UnitCode); err != nil {
+		return out, err
+	}
+	if out.PricePerUnit, err = ValidateTenderBsmPrice(in.PricePerUnit); err != nil {
+		return out, err
+	}
+	if out.QuoteLink, err = NormalizeTenderBsmQuoteLink(in.QuoteLink); err != nil {
+		return out, err
+	}
+	if out.DetailCostCategoryID, err = NormalizeTenderBsmCostID(in.DetailCostCategoryID); err != nil {
+		return out, err
+	}
+	return out, nil
+}
+
+// ValidateTenderBsmUpdate проверяет частичную правку: хотя бы одно поле.
+func ValidateTenderBsmUpdate(in TenderBsmUpdateInput) (repository.TenderBsmUpdate, error) {
+	var out repository.TenderBsmUpdate
+	if in.Name == nil && in.UnitCode == nil && in.PricePerUnit == nil && in.QuoteLink == nil {
+		return out, bsmInvalid("Не передано ни одного поля для изменения")
+	}
+	if in.Name != nil {
+		v, err := ValidateTenderBsmName(*in.Name)
+		if err != nil {
+			return out, err
+		}
+		out.Name = &v
+	}
+	if in.UnitCode != nil {
+		v, err := ValidateTenderBsmUnit(*in.UnitCode)
+		if err != nil {
+			return out, err
+		}
+		out.UnitCode = &v
+	}
+	if in.PricePerUnit != nil {
+		v, err := ValidateTenderBsmPrice(*in.PricePerUnit)
+		if err != nil {
+			return out, err
+		}
+		out.PricePerUnit = &v
+	}
+	if in.QuoteLink != nil {
+		v, err := NormalizeTenderBsmQuoteLink(*in.QuoteLink)
+		if err != nil {
+			return out, err
+		}
+		out.SetQuoteLink, out.QuoteLink = true, v
+	}
+	return out, nil
+}
+
+// ─── Сервис ───────────────────────────────────────────────────────────────
+
+// TenderBsmService — БСМ по тендеру.
+type TenderBsmService struct {
+	repo *repository.TenderBsmRepo
+}
+
+// NewTenderBsmService creates a TenderBsmService.
+func NewTenderBsmService(repo *repository.TenderBsmRepo) *TenderBsmService {
+	return &TenderBsmService{repo: repo}
+}
+
+// List возвращает строки БСМ; при первом открытии засевает их из расчёта.
+func (s *TenderBsmService) List(ctx context.Context, tenderID string) ([]repository.TenderBsmItem, error) {
+	items, err := s.repo.List(ctx, tenderID, BuildTenderBsmSeed)
+	if err != nil {
+		return nil, fmt.Errorf("tenderBsmService.List: %w", err)
+	}
+	return items, nil
+}
+
+// Refresh добавляет новые группы расчёта и освежает количество; правки не трогает.
+func (s *TenderBsmService) Refresh(ctx context.Context, tenderID string) (*repository.TenderBsmRefreshResult, error) {
+	res, err := s.repo.Refresh(ctx, tenderID, BuildTenderBsmSeed)
+	if err != nil {
+		return nil, fmt.Errorf("tenderBsmService.Refresh: %w", err)
+	}
+	return res, nil
+}
+
+// Create добавляет ручную строку.
+func (s *TenderBsmService) Create(ctx context.Context, tenderID string, in TenderBsmCreateInput) (*repository.TenderBsmItem, error) {
+	v, err := ValidateTenderBsmCreate(in)
+	if err != nil {
+		return nil, err
+	}
+	item, err := s.repo.Create(ctx, tenderID, v)
+	if err != nil {
+		return nil, fmt.Errorf("tenderBsmService.Create: %w", err)
+	}
+	return item, nil
+}
+
+// Update частично правит строку.
+func (s *TenderBsmService) Update(ctx context.Context, tenderID, itemID string, in TenderBsmUpdateInput) (*repository.TenderBsmItem, error) {
+	v, err := ValidateTenderBsmUpdate(in)
+	if err != nil {
+		return nil, err
+	}
+	item, err := s.repo.Update(ctx, tenderID, itemID, v)
+	if err != nil {
+		return nil, fmt.Errorf("tenderBsmService.Update: %w", err)
+	}
+	return item, nil
+}
+
+// Delete мягко удаляет строки; возвращает число удалённых.
+func (s *TenderBsmService) Delete(ctx context.Context, tenderID string, ids []string) (int, error) {
+	ids, err := ValidateTenderBsmIDs(ids)
+	if err != nil {
+		return 0, err
+	}
+	n, err := s.repo.Delete(ctx, tenderID, ids)
+	if err != nil {
+		return 0, fmt.Errorf("tenderBsmService.Delete: %w", err)
+	}
+	return n, nil
+}

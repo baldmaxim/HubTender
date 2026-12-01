@@ -40,6 +40,7 @@ export const WORKSPACE_PAGES: WorkspacePage[] = [
   page('/tenders', lazy(() => import('../../pages/Tenders/Tenders'))),
   page('/tender-timeline', lazy(() => import('../../pages/TenderTimeline'))),
   page('/tender-qa', lazy(() => import('../../pages/TenderQa/TenderQa')), 'tender'),
+  page('/tender-bsm', lazy(() => import('../../pages/TenderBsm/TenderBsm'))),
   page('/tasks', lazy(() => import('../../pages/Tasks'))),
   page('/positions', ClientPositions, 'tenderId'),
   page('/commerce/proposal', Commerce),

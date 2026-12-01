@@ -75,6 +75,7 @@ type deps struct {
 	libraryH            *handlers.LibraryHandler
 	redistributionH     *handlers.RedistributionHandler
 	insuranceH          *handlers.InsuranceHandler
+	tenderBsmH          *handlers.TenderBsmHandler
 	fiDiscountsH        *handlers.FIDiscountsHandler
 	positionFiltersH    *handlers.PositionFiltersHandler
 	notificationsH      *handlers.NotificationsHandler
@@ -157,6 +158,7 @@ func buildDeps(
 	libraryRepo := repository.NewLibraryRepo(pool)
 	redistributionRepo := repository.NewRedistributionRepo(pool)
 	insuranceRepo := repository.NewInsuranceRepo(pool)
+	tenderBsmRepo := repository.NewTenderBsmRepo(pool)
 	fiDiscountsRepo := repository.NewFIDiscountsRepo(pool)
 	positionFiltersRepo := repository.NewPositionFiltersRepo(pool)
 	notificationsRepo := repository.NewNotificationsRepo(pool)
@@ -274,6 +276,7 @@ func buildDeps(
 	librarySvc := services.NewLibraryService(libraryRepo, inMemCache)
 	redistributionSvc := services.NewRedistributionService(redistributionRepo, inMemCache)
 	insuranceSvc := services.NewInsuranceService(insuranceRepo, inMemCache)
+	tenderBsmSvc := services.NewTenderBsmService(tenderBsmRepo)
 	fiDiscountsSvc := services.NewFIDiscountsService(fiDiscountsRepo, inMemCache)
 	positionFiltersSvc := services.NewPositionFiltersService(positionFiltersRepo)
 	notificationsSvc := services.NewNotificationsService(notificationsRepo)
@@ -535,6 +538,7 @@ func buildDeps(
 		libraryH:          handlers.NewLibraryHandler(librarySvc),
 		redistributionH:   handlers.NewRedistributionHandler(redistributionSvc),
 		insuranceH:        handlers.NewInsuranceHandler(insuranceSvc),
+		tenderBsmH:        handlers.NewTenderBsmHandler(tenderBsmSvc),
 		fiDiscountsH:      handlers.NewFIDiscountsHandler(fiDiscountsSvc),
 		positionFiltersH:  handlers.NewPositionFiltersHandler(positionFiltersSvc),
 		notificationsH:    handlers.NewNotificationsHandler(notificationsSvc),

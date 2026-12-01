@@ -1,0 +1,388 @@
+/* Страница «БСМ». Цвета — токены темы antd, переданные страницей как --tb-* (см. TenderBsm.tsx). */
+
+.page {
+  height: 100%;
+  min-width: 0;
+}
+
+.page :global(.ant-card-head) {
+  border-bottom: none;
+  padding-inline: 8px;
+}
+
+.page :global(.ant-card-body) {
+  padding: 8px;
+}
+
+/* ---------- Шапка ---------- */
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 0;
+  white-space: normal;
+}
+
+.title {
+  margin: 0 !important;
+}
+
+.headSelects {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.headField {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tenderSelect,
+.versionSelect {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* ---------- Тулбар ---------- */
+
+.toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+  min-width: 0;
+}
+
+.filters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.expenseSelect,
+.searchInput {
+  width: 100%;
+  min-width: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.counter {
+  color: var(--tb-muted);
+  font-size: 13px;
+  margin-left: auto;
+}
+
+/* ---------- Таблица ---------- */
+
+.ellipsis {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cellEdit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cellEdit :global(.ant-input-affix-wrapper),
+.cellEdit :global(.ant-input) {
+  min-width: 0;
+}
+
+.linkIcon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: var(--tb-accent);
+}
+
+.priceInput {
+  width: 100%;
+}
+
+/* Сетка таблицы: высота строки одинаковая, ячейки без переноса. */
+.page :global(.ant-table-small .ant-table-tbody > tr > td) {
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.empty {
+  padding: 40px 0;
+}
+
+/* ---------- Карточки (телефон) ---------- */
+
+.cardList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  min-height: 44px;
+  background: var(--tb-bg);
+  border: 1px solid var(--tb-border);
+  border-radius: var(--tb-radius);
+  color: var(--tb-text);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.card:active {
+  background: var(--tb-fill);
+}
+
+.cardName {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.cardCost {
+  color: var(--tb-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.cardPrice {
+  font-size: 13px;
+}
+
+.cardSum {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cardLink {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--tb-accent);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.cardTag {
+  margin-top: 2px;
+}
+
+.cardState {
+  padding: 40px 0;
+  text-align: center;
+}
+
+.sentinel {
+  height: 1px;
+}
+
+/* ---------- Экран выбора тендера ---------- */
+
+.selectionCard {
+  height: 100%;
+}
+
+.selection {
+  padding: 24px 8px;
+  text-align: center;
+}
+
+.selectionTitle {
+  margin-bottom: 24px !important;
+}
+
+.selectionHint {
+  display: block;
+  margin-bottom: 24px;
+  font-size: 16px;
+}
+
+.selectionControls {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-items: stretch;
+}
+
+.selectionTender,
+.selectionVersion {
+  width: 100%;
+}
+
+.selectionTiles {
+  margin-top: 32px;
+}
+
+.selectionTilesHint {
+  display: block;
+  margin-bottom: 16px;
+}
+
+/* ---------- Модалка (рендерится в портале: токены antd, без --tb-*) ---------- */
+
+.modalFooter {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.modalDelete {
+  margin-right: auto;
+}
+
+.fullWidth {
+  width: 100%;
+}
+
+/* ---------- Адаптив ---------- */
+
+@media (min-width: 576px) {
+  .page :global(.ant-card-head),
+  .page :global(.ant-card-body) {
+    padding-inline: 16px;
+  }
+
+  .headSelects {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .headField {
+    flex: 0 0 auto;
+  }
+
+  .tenderSelect {
+    flex: none;
+    width: 350px;
+  }
+
+  .versionSelect {
+    flex: none;
+    width: 140px;
+  }
+
+  .filters {
+    flex-direction: row;
+  }
+
+  .expenseSelect {
+    width: 280px;
+  }
+
+  .searchInput {
+    width: 250px;
+  }
+
+  .selection {
+    padding: 40px 20px;
+  }
+
+  .selectionControls {
+    flex-direction: row;
+    justify-content: center;
+  }
+
+  .selectionTender {
+    width: 400px;
+  }
+
+  .selectionVersion {
+    width: 200px;
+  }
+}
+
+/* iOS/Android зумят форму при фокусе в поле со шрифтом < 16px. У allowClear шрифт
+   наследуется от обёртки .ant-input-affix-wrapper — ставим и ей, и самому input. */
+@media (max-width: 767px), (pointer: coarse) {
+  .page :global(.ant-input-affix-wrapper),
+  .page :global(.ant-input),
+  .page :global(.ant-input-number-input),
+  .page :global(.ant-select-selection-search-input),
+  .modalRoot :global(.ant-input-affix-wrapper),
+  .modalRoot :global(.ant-input),
+  .modalRoot :global(.ant-input-number-input),
+  .modalRoot :global(.ant-select-selection-search-input) {
+    font-size: 16px;
+  }
+
+  /* Тап-цели ≥ 44px. Корень Select тоже: иначе селектор вылезает за его высоту (32px). */
+  .head :global(.ant-select),
+  .filters :global(.ant-select),
+  .modalRoot :global(.ant-select) {
+    height: 44px;
+  }
+
+  .head :global(.ant-select-selector) {
+    min-height: 44px;
+  }
+
+  .head :global(.ant-select-selection-item),
+  .head :global(.ant-select-selection-placeholder) {
+    line-height: 42px;
+  }
+
+  .filters :global(.ant-select-selector),
+  .filters :global(.ant-input-affix-wrapper),
+  .actions :global(.ant-btn),
+  .modalRoot :global(.ant-btn),
+  .modalRoot :global(.ant-input-affix-wrapper),
+  .modalRoot :global(.ant-input-number),
+  .modalRoot :global(.ant-select-selector) {
+    min-height: 44px;
+  }
+
+  .filters :global(.ant-select-selection-item),
+  .filters :global(.ant-select-selection-placeholder) {
+    line-height: 42px;
+  }
+
+  .modalRoot :global(.ant-select-selection-item),
+  .modalRoot :global(.ant-select-selection-placeholder) {
+    line-height: 42px;
+  }
+
+  .modalRoot :global(.ant-input-number-input) {
+    height: 42px;
+  }
+
+  /* Поля внутри таблицы (планшет): одинаковая высота строк. */
+  .cellEdit :global(.ant-input-affix-wrapper),
+  .page :global(.ant-table .ant-input-number) {
+    min-height: 32px;
+  }
+
+  .linkIcon {
+    width: 32px;
+    height: 32px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
+  }
+}

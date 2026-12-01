@@ -150,6 +150,7 @@ export const PAGE_LABELS: Record<string, string> = {
   '/tenders': 'Перечень тендеров',
   '/tender-timeline': 'Хронология расчёта тендеров',
   '/tender-qa': 'Вопросы и уточнения',
+  '/tender-bsm': 'БСМ',
   '/tasks': 'Список задач',
   '/positions': 'Позиции заказчика',
   '/commerce/proposal': 'Форма КП',
@@ -283,6 +284,14 @@ export const hasPageAccess = (user: AuthUser, pagePath: string): boolean => {
   if (
     pagePath === '/tender-qa' &&
     (user.allowed_pages.includes('/tenders') || user.allowed_pages.includes('/positions'))
+  ) {
+    return true;
+  }
+
+  // «БСМ» по тендеру не выдаётся отдельно: открыта тем, у кого есть «БСМ» или «Базовая стоимость» (/bsm).
+  if (
+    pagePath === '/tender-bsm' &&
+    (user.allowed_pages.includes('/tender-bsm') || user.allowed_pages.includes('/bsm'))
   ) {
     return true;
   }

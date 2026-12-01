@@ -1582,3 +1582,26 @@ CREATE TABLE IF NOT EXISTS public.tender_qa_audit (
 COMMENT ON TABLE public.tender_qa_audit IS 'Журнал действий по вопросам и уточнениям';
 
 
+
+-- БСМ (базовая стоимость материалов) по тендеру (см. incremental/2026_12_tender_bsm.sql).
+CREATE TABLE IF NOT EXISTS public.tender_bsm_items (
+    id uuid NOT NULL DEFAULT gen_random_uuid(),
+    tender_id uuid NOT NULL,
+    seed_key text,
+    material_name_id uuid,
+    detail_cost_category_id uuid,
+    material_type public.material_type,
+    name text NOT NULL,
+    unit_code text NOT NULL,
+    quantity numeric,
+    price_per_unit numeric NOT NULL DEFAULT 0,
+    quote_link text,
+    usage_count integer NOT NULL DEFAULT 0,
+    deleted_at timestamp with time zone,
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
+    updated_at timestamp with time zone NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE public.tender_bsm_items IS 'БСМ: базовая стоимость материалов по тендеру — снимок материалов расчёта (посев на сервере) + правки пользователя';
+COMMENT ON COLUMN public.tender_bsm_items.seed_key IS 'Ключ посева из расчёта (материал|затрата|ед.|цена в копейках); NULL — строка добавлена вручную';
+COMMENT ON COLUMN public.tender_bsm_items.deleted_at IS 'Мягкое удаление: повторный посев не возвращает удалённое';
+COMMENT ON COLUMN public.tender_bsm_items.usage_count IS 'Число строк расчёта в группе; 0 у ручных и у выпавших из расчёта';

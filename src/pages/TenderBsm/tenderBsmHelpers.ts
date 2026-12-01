@@ -1,0 +1,46 @@
+import type { ITenderBsmItem } from '../../lib/api/tenderBsm';
+
+/** Значение фильтра затраты для строк без затраты. */
+export const EXPENSE_NONE = '__none__';
+
+/** Подпись затраты строки: «Категория / Детализация / Локализация» или '—'. */
+export const getItemCostLabel = (
+  item: Pick<ITenderBsmItem, 'cost_category_name' | 'detail_cost_category_name' | 'location'>,
+): string =>
+  [item.cost_category_name, item.detail_cost_category_name, item.location].filter(Boolean).join(' / ') || '—';
+
+/** Сумма строки, ₽ (округлена); null, если количества нет (ручная строка). */
+export const getItemSum = (item: Pick<ITenderBsmItem, 'quantity' | 'price_per_unit'>): number | null =>
+  item.quantity === null ? null : Math.round(item.quantity * item.price_per_unit);
+
+export const isHttpUrl = (value: string | null | undefined): boolean => /^https?:\/\//i.test((value ?? '').trim());
+
+/** Формат цены в поле: пробелы между тысячами, запятая-разделитель. Пока вводят — текст как есть. */
+export const priceFormatter = (
+  value: string | number | undefined,
+  info: { userTyping: boolean; input: string },
+): string => {
+  if (info.userTyping) return info.input;
+  if (value === undefined || value === '') return '';
+  const [int, frac] = String(value).split('.');
+  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return `${grouped},${(frac ?? '').padEnd(2, '0')}`;
+};
+
+export const priceParser = (display: string | undefined): string =>
+  (display ?? '').replace(/\s/g, '').replace(',', '.');
+
+/** Порядок строк как на сервере: category_order (null — в конец), затем названия затраты, наименование. */
+export const compareBsmItems = (a: ITenderBsmItem, b: ITenderBsmItem): number => {
+  if (a.category_order !== b.category_order) {
+    if (a.category_order === null) return 1;
+    if (b.category_order === null) return -1;
+    return a.category_order - b.category_order;
+  }
+  const keys = ['cost_category_name', 'detail_cost_category_name', 'location', 'name'] as const;
+  for (const key of keys) {
+    const diff = (a[key] ?? '').localeCompare(b[key] ?? '', 'ru');
+    if (diff !== 0) return diff;
+  }
+  return 0;
+};
