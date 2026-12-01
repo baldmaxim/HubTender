@@ -15,6 +15,9 @@ export interface IExpenseOption {
 }
 
 interface ITenderBsmToolbarProps {
+  categoryOptions: IExpenseOption[];
+  categoryFilter: string | null;
+  onCategoryChange: (value: string | null) => void;
   expenseOptions: IExpenseOption[];
   expenseFilter: string | null;
   onExpenseChange: (value: string | null) => void;
@@ -32,6 +35,9 @@ interface ITenderBsmToolbarProps {
 
 /** Фильтры, кнопки и счётчик строк БСМ. */
 export const TenderBsmToolbar: FC<ITenderBsmToolbarProps> = ({
+  categoryOptions,
+  categoryFilter,
+  onCategoryChange,
   expenseOptions,
   expenseFilter,
   onExpenseChange,
@@ -49,7 +55,23 @@ export const TenderBsmToolbar: FC<ITenderBsmToolbarProps> = ({
   <div className={styles.toolbar}>
     <div className={styles.filters}>
       <Select
+        className={styles.categorySelect}
+        classNames={{ popup: { root: styles.filterPopup } }}
+        popupMatchSelectWidth={false}
+        virtual={false}
+        placeholder="Категория затрат"
+        value={categoryFilter}
+        onChange={(value) => onCategoryChange(value ?? null)}
+        allowClear
+        showSearch
+        optionFilterProp="label"
+        options={categoryOptions}
+      />
+      <Select
         className={styles.expenseSelect}
+        classNames={{ popup: { root: styles.filterPopup } }}
+        popupMatchSelectWidth={false}
+        virtual={false}
         placeholder="Фильтр по затрате..."
         value={expenseFilter}
         onChange={(value) => onExpenseChange(value ?? null)}

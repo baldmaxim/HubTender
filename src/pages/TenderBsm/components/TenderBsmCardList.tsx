@@ -1,8 +1,7 @@
 import { memo } from 'react';
 import type { FC, KeyboardEvent } from 'react';
-import { Empty, Spin, Tag } from 'antd';
+import { Empty, Spin } from 'antd';
 import type { ITenderBsmItem } from '../../../lib/api/tenderBsm';
-import { getMaterialTypeStyle } from '../../Bsm/utils/bsmStyles';
 import { formatRu, formatRu2 } from '../../../utils/format/currency';
 import { useIncrementalRender } from '../../../hooks/useIncrementalRender';
 import { getItemCostLabel, getItemSum, isHttpUrl } from '../tenderBsmHelpers';
@@ -16,7 +15,6 @@ interface ITenderBsmCardProps {
 /** Карточка строки БСМ; тап открывает форму правки. */
 const TenderBsmCard: FC<ITenderBsmCardProps> = memo(({ item, onSelect }) => {
   const sum = getItemSum(item);
-  const typeStyle = item.material_type ? getMaterialTypeStyle(item.material_type) : null;
   const link = item.quote_link?.trim() ?? '';
 
   const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -54,13 +52,6 @@ const TenderBsmCard: FC<ITenderBsmCardProps> = memo(({ item, onSelect }) => {
         ) : (
           <div className={styles.cardCost}>{link}</div>
         ))}
-      {typeStyle && item.material_type && (
-        <div className={styles.cardTag}>
-          <Tag style={{ backgroundColor: typeStyle.backgroundColor, color: typeStyle.color, border: 'none', margin: 0, fontSize: 11 }}>
-            {item.material_type}
-          </Tag>
-        </div>
-      )}
     </div>
   );
 });

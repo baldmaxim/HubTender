@@ -227,7 +227,7 @@ func TestTenderBsmSeed_MaterialType(t *testing.T) {
 		want string // "" — NULL
 	}{
 		{"есть основной", mk(aux, main, nil), "основн."},
-		{"только вспомогательный", mk(nil, aux), "вспомогат."},
+		{"основной и вспомогательные", mk(aux, main, aux), "основн."},
 		{"типа нет", mk(nil, nil), ""},
 	}
 	for _, c := range cases {
@@ -406,5 +406,26 @@ func TestTenderBsmValidate_CreateAndUpdate(t *testing.T) {
 	}
 	if _, err := ValidateTenderBsmUpdate(TenderBsmUpdateInput{Name: bsmS(" ")}); !bsmIsValidationErr(err) {
 		t.Fatalf("update с пустым именем: %v", err)
+	}
+}
+
+func TestTenderBsmSeed_MixedGroupCountsOnlyMain(t *testing.T) {
+	main, aux := bsmRow(10, 100), bsmRow(5, 100)
+	main.MaterialType, aux.MaterialType = bsmS("основн."), bsmS("вспомогат.")
+	noType := bsmRow(2, 100)
+	g := bsmOnlyGroup(t, []repository.TenderBsmSourceRow{aux, main, noType}, calc.CurrencyRates{})
+	if g.Quantity != 12 || g.UsageCount != 2 {
+		t.Fatalf("qty/usage = %v/%v, want 12/2 (вспомогательная строка не считается)", g.Quantity, g.UsageCount)
+	}
+	if g.MaterialType == nil || *g.MaterialType != "основн." {
+		t.Fatalf("material_type = %v, want основн.", g.MaterialType)
+	}
+}
+
+func TestTenderBsmSeed_OnlyAuxGivesNoGroup(t *testing.T) {
+	a, b := bsmRow(1, 100), bsmRow(2, 200)
+	a.MaterialType, b.MaterialType = bsmS("вспомогат."), bsmS("вспомогат.")
+	if got := BuildTenderBsmSeed([]repository.TenderBsmSourceRow{a, b}, calc.CurrencyRates{}); len(got) != 0 {
+		t.Fatalf("групп = %d, want 0: %+v", len(got), got)
 	}
 }

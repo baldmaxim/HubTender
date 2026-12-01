@@ -63,6 +63,54 @@ export const TenderBsmTextCell: FC<ITextCellProps> = memo(
 );
 TenderBsmTextCell.displayName = 'TenderBsmTextCell';
 
+interface INameCellProps {
+  value: string;
+  requiredLabel: string;
+  onSave: (value: string) => Promise<boolean>;
+}
+
+/** Переводы строк в наименовании не нужны: заменяем пробелом. */
+const normalizeName = (raw: string): string => raw.replace(/\s*[\r\n]+\s*/g, ' ').trim();
+
+/**
+ * Наименование: многострочное поле с переносом по словам (autoSize до 4 строк).
+ * Enter (в т.ч. с Shift) не вставляет перенос, а сохраняет; сохранение по blur.
+ */
+export const TenderBsmNameCell: FC<INameCellProps> = memo(({ value, requiredLabel, onSave }) => {
+  const [nonce, setNonce] = useState(0);
+
+  const commit = async (raw: string) => {
+    const next = normalizeName(raw);
+    if (next === normalizeName(value)) return;
+    if (!next) {
+      message.warning(`${requiredLabel} не может быть пустым`);
+      setNonce((n) => n + 1);
+      return;
+    }
+    const ok = await onSave(next);
+    if (!ok) setNonce((n) => n + 1);
+  };
+
+  return (
+    <div className={styles.cellEdit}>
+      <Input.TextArea
+        key={nonce}
+        size="small"
+        allowClear
+        autoSize={{ minRows: 1, maxRows: 4 }}
+        defaultValue={value}
+        onBlur={(e) => void commit(e.target.value)}
+        onPressEnter={(e) => {
+          if (e.nativeEvent.isComposing) return;
+          e.preventDefault();
+          e.currentTarget.blur();
+        }}
+      />
+    </div>
+  );
+});
+TenderBsmNameCell.displayName = 'TenderBsmNameCell';
+
 interface IPriceCellProps {
   value: number;
   onSave: (value: number) => Promise<boolean>;

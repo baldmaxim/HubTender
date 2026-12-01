@@ -46,6 +46,8 @@ const TenderBsm: FC = () => {
     items,
     loading,
     refreshing,
+    categoryFilter,
+    setCategoryFilter,
     expenseFilter,
     setExpenseFilter,
     selectedIds,
@@ -63,13 +65,39 @@ const TenderBsm: FC = () => {
   const deferredSearch = useDeferredValue(searchText);
   const [modal, setModal] = useState<IModalState>({ open: false, item: null });
 
-  // Фильтр затраты: порядок как у сервера (category_order), '—' в конце.
+  // Категории: порядок по минимальному category_order, '—' (без категории) в конце.
+  const categoryOptions = useMemo<IExpenseOption[]>(() => {
+    const byValue = new Map<string, { label: string; order: number | null }>();
+    items.forEach((item) => {
+      const value = item.cost_category_name ?? EXPENSE_NONE;
+      const known = byValue.get(value);
+      if (!known) {
+        byValue.set(value, { label: item.cost_category_name ?? '—', order: item.category_order });
+      } else if (item.category_order !== null && (known.order === null || item.category_order < known.order)) {
+        known.order = item.category_order;
+      }
+    });
+    return Array.from(byValue, ([value, { label, order }]) => ({ value, label, order }))
+      .sort((a, b) => {
+        if (a.value === EXPENSE_NONE || b.value === EXPENSE_NONE) return a.value === EXPENSE_NONE ? 1 : -1;
+        if (a.order !== b.order) {
+          if (a.order === null) return 1;
+          if (b.order === null) return -1;
+          return a.order - b.order;
+        }
+        return a.label.localeCompare(b.label, 'ru');
+      })
+      .map(({ value, label }) => ({ value, label }));
+  }, [items]);
+
+  // Фильтр затраты: порядок как у сервера (category_order), '—' в конце. Выбрана категория — только её затраты, без префикса.
   const expenseOptions = useMemo<IExpenseOption[]>(() => {
     const byValue = new Map<string, { label: string; order: number | null }>();
     items.forEach((item) => {
+      if (categoryFilter && (item.cost_category_name ?? EXPENSE_NONE) !== categoryFilter) return;
       const value = item.detail_cost_category_id ?? EXPENSE_NONE;
       if (!byValue.has(value)) {
-        byValue.set(value, { label: getItemCostLabel(item), order: item.category_order });
+        byValue.set(value, { label: getItemCostLabel(item, !categoryFilter), order: item.category_order });
       }
     });
     return Array.from(byValue, ([value, { label, order }]) => ({ value, label, order }))
@@ -83,10 +111,28 @@ const TenderBsm: FC = () => {
         return a.label.localeCompare(b.label, 'ru');
       })
       .map(({ value, label }) => ({ value, label }));
-  }, [items]);
+  }, [items, categoryFilter]);
+
+  // Смена категории сбрасывает затрату, если она не из новой категории.
+  const handleCategoryChange = useCallback(
+    (value: string | null) => {
+      setCategoryFilter(value);
+      if (!value || !expenseFilter) return;
+      const belongs = items.some(
+        (item) =>
+          (item.cost_category_name ?? EXPENSE_NONE) === value &&
+          (item.detail_cost_category_id ?? EXPENSE_NONE) === expenseFilter,
+      );
+      if (!belongs) setExpenseFilter(null);
+    },
+    [items, expenseFilter, setCategoryFilter, setExpenseFilter],
+  );
 
   const filteredItems = useMemo(() => {
     let result = items;
+    if (categoryFilter) {
+      result = result.filter((item) => (item.cost_category_name ?? EXPENSE_NONE) === categoryFilter);
+    }
     if (expenseFilter) {
       result = result.filter((item) => (item.detail_cost_category_id ?? EXPENSE_NONE) === expenseFilter);
     }
@@ -95,7 +141,7 @@ const TenderBsm: FC = () => {
       result = result.filter((item) => item.name.toLowerCase().includes(query));
     }
     return result;
-  }, [items, expenseFilter, deferredSearch]);
+  }, [items, categoryFilter, expenseFilter, deferredSearch]);
 
   // Выделение считаем только по видимым строкам: скрытые фильтром не должны удаляться «молча».
   const visibleSelectedIds = useMemo(() => {
@@ -240,6 +286,9 @@ const TenderBsm: FC = () => {
   return (
     <Card bordered={false} className={styles.page} style={cssVars} title={header}>
       <TenderBsmToolbar
+        categoryOptions={categoryOptions}
+        categoryFilter={categoryFilter}
+        onCategoryChange={handleCategoryChange}
         expenseOptions={expenseOptions}
         expenseFilter={expenseFilter}
         onExpenseChange={setExpenseFilter}

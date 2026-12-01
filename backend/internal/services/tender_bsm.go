@@ -50,7 +50,6 @@ func IsTenderBsmUUID(s string) bool { return tenderBsmUUIDRe.MatchString(s) }
 type bsmGroupAcc struct {
 	group   repository.TenderBsmSeedGroup
 	hasMain bool
-	hasAux  bool
 	links   map[string]int
 }
 
@@ -62,10 +61,17 @@ type bsmGroupAcc struct {
 // копейках; количество группы — сумма эффективных количеств (с коэффициентом
 // расхода, как в calc.CalculateBoqItemTotalAmount). Результат отсортирован по
 // seed_key. Порядок суммирования — порядок входа (репозиторий отдаёт ORDER BY id).
+//
+// Вспомогательные материалы (material_type = 'вспомогат.') в БСМ не попадают:
+// такие строки источника пропускаются, группа считается только по основным (и по
+// строкам без типа). Группа из одних вспомогательных строк не создаётся.
 func BuildTenderBsmSeed(rows []repository.TenderBsmSourceRow, rates calc.CurrencyRates) []repository.TenderBsmSeedGroup {
 	accs := make(map[string]*bsmGroupAcc)
 
 	for _, row := range rows {
+		if row.MaterialType != nil && *row.MaterialType == tenderBsmMaterialAux {
+			continue
+		}
 		coef := 1.0
 		if !row.HasParent && row.ConsumptionCoefficient != nil && *row.ConsumptionCoefficient != 0 {
 			coef = *row.ConsumptionCoefficient
@@ -102,13 +108,8 @@ func BuildTenderBsmSeed(rows []repository.TenderBsmSourceRow, rates calc.Currenc
 		}
 		acc.group.Quantity += effQty
 		acc.group.UsageCount++
-		if row.MaterialType != nil {
-			switch *row.MaterialType {
-			case tenderBsmMaterialMain:
-				acc.hasMain = true
-			case tenderBsmMaterialAux:
-				acc.hasAux = true
-			}
+		if row.MaterialType != nil && *row.MaterialType == tenderBsmMaterialMain {
+			acc.hasMain = true
 		}
 		if row.QuoteLink != nil && *row.QuoteLink != "" {
 			acc.links[*row.QuoteLink]++
@@ -119,12 +120,8 @@ func BuildTenderBsmSeed(rows []repository.TenderBsmSourceRow, rates calc.Currenc
 	for _, acc := range accs {
 		g := acc.group
 		g.Quantity = math.Round(g.Quantity*tenderBsmQuantityScale) / tenderBsmQuantityScale
-		switch {
-		case acc.hasMain:
+		if acc.hasMain {
 			t := tenderBsmMaterialMain
-			g.MaterialType = &t
-		case acc.hasAux:
-			t := tenderBsmMaterialAux
 			g.MaterialType = &t
 		}
 		g.QuoteLink = bsmModeLink(acc.links)

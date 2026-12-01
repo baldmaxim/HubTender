@@ -1,18 +1,17 @@
-import { Button, Popconfirm, Tag, Tooltip } from 'antd';
+import { Button, Popconfirm } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { DeleteOutlined } from '@ant-design/icons';
 import type { ITenderBsmItem, ITenderBsmUpdatePayload } from '../../../lib/api/tenderBsm';
-import { getMaterialTypeStyle } from '../../Bsm/utils/bsmStyles';
 import { formatRu, formatRu2 } from '../../../utils/format/currency';
 import { getItemCostLabel, getItemSum } from '../tenderBsmHelpers';
-import { TenderBsmPriceCell, TenderBsmTextCell } from './TenderBsmEditableCells';
+import { TenderBsmNameCell, TenderBsmPriceCell, TenderBsmTextCell } from './TenderBsmEditableCells';
 import styles from '../TenderBsm.module.css';
 
 /** Ширина колонки с чекбоксами выбора (rowSelection.columnWidth). */
 export const TENDER_BSM_SELECTION_WIDTH = 40;
 
 /**
- * Сумма ширин колонок таблицы: 120+240+300+120+100+150+180+130+325+56 = 1721.
+ * Сумма ширин колонок таблицы: 240+420+120+100+150+180+130+325+56 = 1721.
  * Плюс колонка чекбоксов — итоговый scroll.x.
  */
 export const TENDER_BSM_TABLE_WIDTH = 1721 + TENDER_BSM_SELECTION_WIDTH;
@@ -30,46 +29,21 @@ export const buildTenderBsmColumns = ({
   onDelete,
 }: IBuildColumnsParams): ColumnsType<ITenderBsmItem> => [
   {
-    title: 'Тип материала',
-    dataIndex: 'material_type',
-    key: 'material_type',
-    width: 120,
-    align: 'center',
-    render: (_: unknown, record) => {
-      if (!record.material_type) return <span>—</span>;
-      const style = getMaterialTypeStyle(record.material_type);
-      return (
-        <Tag style={{ backgroundColor: style.backgroundColor, color: style.color, border: 'none', margin: 0, fontSize: 11 }}>
-          {record.material_type}
-        </Tag>
-      );
-    },
-    sorter: (a, b) => (a.material_type ?? '').localeCompare(b.material_type ?? ''),
-  },
-  {
     title: 'Затрата',
     key: 'cost',
     width: 240,
     align: 'center',
-    ellipsis: { showTitle: false },
-    render: (_: unknown, record) => {
-      const label = getItemCostLabel(record);
-      return (
-        <Tooltip title={label} placement="topLeft">
-          <span className={styles.ellipsis}>{label}</span>
-        </Tooltip>
-      );
-    },
+    render: (_: unknown, record) => <span className={styles.wrapText}>{getItemCostLabel(record)}</span>,
     sorter: (a, b) => getItemCostLabel(a).localeCompare(getItemCostLabel(b), 'ru'),
   },
   {
     title: 'Наименование',
     dataIndex: 'name',
     key: 'name',
-    width: 300,
+    width: 420,
     onHeaderCell: () => ({ style: center }),
     render: (_: unknown, record) => (
-      <TenderBsmTextCell
+      <TenderBsmNameCell
         key={`${record.id}:name:${record.name}`}
         value={record.name}
         requiredLabel="Наименование"

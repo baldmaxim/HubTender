@@ -161,12 +161,13 @@ func TestTenderBsmIntegration_SeedRefreshEditDelete(t *testing.T) {
 	ctx := context.Background()
 	svc := NewTenderBsmService(repository.NewTenderBsmRepo(f.pool))
 
-	// Расчёт: m1 (2 строки в одну группу), m2 в USD с доставкой 3 %, m2 с доставкой суммой.
+	// Расчёт: m1 (основная + вспомогательная строки в одну группу — считается только основная),
+	// m2 в USD с доставкой 3 %, m2 с доставкой суммой, m3 только вспомогательный (не сеется).
 	f.addBoq("m1", true, 10, 100, "RUB", "в цене", 0, "основн.", "https://q/a")
 	f.addBoq("m1", true, 5, 100, "RUB", "в цене", 0, "вспомогат.", "https://q/a")
 	f.addBoq("m2", true, 2, 10, "USD", "не в цене", 0, "основн.", "")
-	idD := f.addBoq("m2", false, 3, 50, "RUB", "суммой", 5, "вспомогат.", "")
-	_ = idD
+	f.addBoq("m2", false, 3, 50, "RUB", "суммой", 5, "основн.", "")
+	f.addBoq("m3", true, 8, 9, "RUB", "в цене", 0, "вспомогат.", "")
 
 	// ── Первый List засевает; повторный — нет.
 	items, err := svc.List(ctx, f.tenderID)
@@ -176,8 +177,16 @@ func TestTenderBsmIntegration_SeedRefreshEditDelete(t *testing.T) {
 	if len(items) != 3 || f.countRows() != 3 {
 		t.Fatalf("после посева строк = %d (в таблице %d), want 3", len(items), f.countRows())
 	}
+	for _, it := range items {
+		if it.MaterialNameID != nil && *it.MaterialNameID == f.mat["m3"] {
+			t.Fatalf("вспомогательный материал m3 попал в БСМ: %+v", it)
+		}
+		if it.MaterialType != nil && *it.MaterialType == "вспомогат." {
+			t.Fatalf("вспомогательная строка в выдаче: %+v", it)
+		}
+	}
 	g1 := bsmFind(t, items, f.mat["m1"], 100)
-	if g1.Quantity == nil || *g1.Quantity != 15 || g1.UsageCount != 2 || g1.IsManual {
+	if g1.Quantity == nil || *g1.Quantity != 10 || g1.UsageCount != 1 || g1.IsManual {
 		t.Fatalf("группа m1: %+v", g1)
 	}
 	if g1.MaterialType == nil || *g1.MaterialType != "основн." {
@@ -272,7 +281,7 @@ func TestTenderBsmIntegration_SeedRefreshEditDelete(t *testing.T) {
 		t.Fatalf("удалённая строка воскресла")
 	}
 	g1b, _ := bsmFindByID(t, res.Items, g1.ID)
-	if g1b.Quantity == nil || *g1b.Quantity != 25 {
+	if g1b.Quantity == nil || *g1b.Quantity != 20 {
 		t.Fatalf("количество m1 после Refresh: %v", g1b.Quantity)
 	}
 	edited, _ := bsmFindByID(t, res.Items, gUSD.ID)
@@ -308,6 +317,45 @@ func TestTenderBsmIntegration_SeedRefreshEditDelete(t *testing.T) {
 	}
 	if res.Obsolete != 2 || res.Added != 0 || len(res.Items) != 3 {
 		t.Fatalf("Refresh при пустом расчёте: +%d ~%d -%d, строк %d, want obsolete 2", res.Added, res.Updated, res.Obsolete, len(res.Items))
+	}
+}
+
+// Ранее посеянные вспомогательные строки не отдаются и не входят в счётчики Refresh;
+// ручные строки видны; вспомогательные материалы расчёта не сеются.
+func TestTenderBsmIntegration_AuxHidden(t *testing.T) {
+	f := newBsmFixture(t)
+	ctx := context.Background()
+	svc := NewTenderBsmService(repository.NewTenderBsmRepo(f.pool))
+
+	// Таблица уже не пуста: посев не запускается, есть «старая» вспомогательная строка и ручная.
+	f.exec(`INSERT INTO public.tender_bsm_items
+	          (tender_id, seed_key, material_name_id, material_type, name, unit_code, quantity, price_per_unit, usage_count)
+	        VALUES ($1::uuid, 'legacy-aux', $2::uuid, 'вспомогат.', 'Старая вспомогательная', 'шт', 3, 10, 1)`,
+		f.tenderID, f.mat["m1"])
+	manual, err := svc.Create(ctx, f.tenderID, TenderBsmCreateInput{Name: "Ручная", UnitCode: "шт", PricePerUnit: 5})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	f.addBoq("m2", true, 4, 20, "RUB", "в цене", 0, "вспомогат.", "")
+
+	items, err := svc.List(ctx, f.tenderID)
+	if err != nil || len(items) != 1 || items[0].ID != manual.ID {
+		t.Fatalf("List: %+v, err=%v, want только ручную строку", items, err)
+	}
+	res, err := svc.Refresh(ctx, f.tenderID)
+	if err != nil {
+		t.Fatalf("Refresh: %v", err)
+	}
+	if res.Added != 0 || res.Updated != 0 || res.Obsolete != 0 || len(res.Items) != 1 || res.Items[0].ID != manual.ID {
+		t.Fatalf("Refresh: +%d ~%d -%d, строк %d, want 0/0/0 и только ручная", res.Added, res.Updated, res.Obsolete, len(res.Items))
+	}
+	var q float64
+	if err := f.pool.QueryRow(ctx, `SELECT quantity::float8 FROM public.tender_bsm_items
+	                                WHERE tender_id = $1::uuid AND seed_key = 'legacy-aux'`, f.tenderID).Scan(&q); err != nil || q != 3 {
+		t.Fatalf("старая вспомогательная строка не должна меняться: q=%v err=%v", q, err)
+	}
+	if n := f.countRows(); n != 2 {
+		t.Fatalf("в таблице %d строк, want 2 (вспомогательный материал расчёта не сеется)", n)
 	}
 }
 

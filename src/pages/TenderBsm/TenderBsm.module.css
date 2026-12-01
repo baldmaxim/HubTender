@@ -66,10 +66,21 @@
   min-width: 0;
 }
 
+.categorySelect,
 .expenseSelect,
 .searchInput {
   width: 100%;
   min-width: 0;
+}
+
+/* Выпадающий список фильтров: текст целиком, пункты переносятся (min-width = ширина поля задаёт antd). */
+.filterPopup {
+  max-width: min(760px, calc(100vw - 24px));
+}
+
+.filterPopup :global(.ant-select-item-option-content) {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .actions {
@@ -87,11 +98,10 @@
 
 /* ---------- Таблица ---------- */
 
-.ellipsis {
+.wrapText {
   display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .cellEdit {
@@ -184,10 +194,6 @@
   color: var(--tb-accent);
   font-size: 12px;
   overflow-wrap: anywhere;
-}
-
-.cardTag {
-  margin-top: 2px;
 }
 
 .cardState {
@@ -287,10 +293,15 @@
 
   .filters {
     flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .categorySelect {
+    width: 280px;
   }
 
   .expenseSelect {
-    width: 280px;
+    width: 440px;
   }
 
   .searchInput {

@@ -3,11 +3,17 @@ import type { ITenderBsmItem } from '../../lib/api/tenderBsm';
 /** Значение фильтра затраты для строк без затраты. */
 export const EXPENSE_NONE = '__none__';
 
-/** Подпись затраты строки: «Категория / Детализация / Локализация» или '—'. */
+/**
+ * Подпись затраты строки: «Категория / Детализация / Локализация» или '—'.
+ * withCategory=false — без префикса категории (когда категория уже выбрана фильтром).
+ */
 export const getItemCostLabel = (
   item: Pick<ITenderBsmItem, 'cost_category_name' | 'detail_cost_category_name' | 'location'>,
+  withCategory = true,
 ): string =>
-  [item.cost_category_name, item.detail_cost_category_name, item.location].filter(Boolean).join(' / ') || '—';
+  [withCategory ? item.cost_category_name : null, item.detail_cost_category_name, item.location]
+    .filter(Boolean)
+    .join(' / ') || '—';
 
 /** Сумма строки, ₽ (округлена); null, если количества нет (ручная строка). */
 export const getItemSum = (item: Pick<ITenderBsmItem, 'quantity' | 'price_per_unit'>): number | null =>

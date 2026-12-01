@@ -188,6 +188,7 @@ func (r *TenderBsmRepo) List(ctx context.Context, tenderID string, build TenderB
 // Refresh пересчитывает группы расчёта: добавляет новые, освежает количество и
 // число позиций существующих (имя, единицу, цену и ссылку НЕ трогает, удалённые
 // не воскрешает), а выпавшие из расчёта посеянные строки обнуляет по количеству.
+// Ранее посеянные вспомогательные строки скрыты и в счётчики не входят.
 func (r *TenderBsmRepo) Refresh(ctx context.Context, tenderID string, build TenderBsmSeedBuilder) (*TenderBsmRefreshResult, error) {
 	tx, err := r.begin(ctx, tenderID)
 	if err != nil {
@@ -224,6 +225,7 @@ func (r *TenderBsmRepo) Refresh(ctx context.Context, tenderID string, build Tend
 		 WHERE tender_id = $1::uuid
 		   AND seed_key IS NOT NULL
 		   AND deleted_at IS NULL
+		   AND material_type IS DISTINCT FROM 'вспомогат.'
 		   AND NOT (seed_key = ANY(COALESCE($2::text[], '{}'::text[])))
 		   AND (quantity IS DISTINCT FROM 0 OR usage_count <> 0)`, tenderID, keys)
 	if err != nil {
@@ -460,7 +462,9 @@ func upsertBsmGroups(ctx context.Context, tx pgx.Tx, tenderID string, groups []T
 }
 
 // queryBsmItems — живые строки тендера (при itemID — только эта строка) с
-// полями затраты. Порядок — как на странице: затрата, затем наименование.
+// полями затраты. Вспомогательные материалы (уже посеянные ранее) не отдаются;
+// ручные строки (material_type NULL) видны. Порядок — как на странице: затрата,
+// затем наименование.
 func queryBsmItems(ctx context.Context, q bsmQuerier, tenderID string, itemID *string) ([]TenderBsmItem, error) {
 	rows, err := q.Query(ctx, `
 		SELECT i.id::text, i.tender_id::text, (i.seed_key IS NULL) AS is_manual,
@@ -472,6 +476,7 @@ func queryBsmItems(ctx context.Context, q bsmQuerier, tenderID string, itemID *s
 		  LEFT JOIN public.detail_cost_categories dcc ON dcc.id = i.detail_cost_category_id
 		  LEFT JOIN public.cost_categories cc ON cc.id = dcc.cost_category_id
 		 WHERE i.tender_id = $1::uuid AND i.deleted_at IS NULL
+		   AND i.material_type IS DISTINCT FROM 'вспомогат.'
 		   AND ($2::uuid IS NULL OR i.id = $2::uuid)
 		 ORDER BY dcc.order_num NULLS LAST, cc.name NULLS LAST, dcc.name NULLS LAST,
 		          dcc.location NULLS LAST, i.name, i.id`, tenderID, itemID)

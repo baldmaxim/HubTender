@@ -26,6 +26,10 @@ export interface ICostOption {
 const errorText = (error: unknown): string =>
   error instanceof Error && error.message ? error.message : 'Неизвестная ошибка';
 
+/** Вспомогательные материалы в БСМ не входят: бэкенд их уже отсекает, это страховка. */
+const withoutAuxiliary = (rows: ITenderBsmItem[]): ITenderBsmItem[] =>
+  rows.filter((row) => row.material_type !== 'вспомогат.');
+
 const versionOf = (tender: Tender): number => tender.version || 1;
 
 /** Данные и действия страницы «БСМ» (/tender-bsm). */
@@ -37,6 +41,7 @@ export const useTenderBsm = () => {
   const [items, setItems] = useState<ITenderBsmItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
   const [expenseFilter, setExpenseFilter] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [units, setUnits] = useState<string[]>([]);
@@ -112,6 +117,7 @@ export const useTenderBsm = () => {
     tenderIdRef.current = selectedTenderId;
     const requestId = ++requestIdRef.current;
     setSelectedIds([]);
+    setCategoryFilter(null);
     setExpenseFilter(null);
     if (!selectedTenderId) {
       setItems([]);
@@ -124,7 +130,7 @@ export const useTenderBsm = () => {
       try {
         const data = await fetchTenderBsm(selectedTenderId);
         if (requestId !== requestIdRef.current) return;
-        setItems(data);
+        setItems(withoutAuxiliary(data));
       } catch (error) {
         if (requestId !== requestIdRef.current) return;
         console.error('Error fetching tender BSM:', error);
@@ -267,8 +273,9 @@ export const useTenderBsm = () => {
     try {
       const result = await refreshTenderBsm(tenderId);
       if (tenderIdRef.current !== tenderId) return;
-      setItems(result.items);
-      const present = new Set(result.items.map((item) => item.id));
+      const rows = withoutAuxiliary(result.items);
+      setItems(rows);
+      const present = new Set(rows.map((item) => item.id));
       setSelectedIds((prev) => prev.filter((id) => present.has(id)));
       message.success(
         `Добавлено ${result.added}, обновлено ${result.updated}, выпало из расчёта ${result.obsolete}`,
@@ -294,6 +301,8 @@ export const useTenderBsm = () => {
     items,
     loading,
     refreshing,
+    categoryFilter,
+    setCategoryFilter,
     expenseFilter,
     setExpenseFilter,
     selectedIds,
