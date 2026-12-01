@@ -204,8 +204,9 @@ func TestTenderQAIntegration_Attachments(t *testing.T) {
 	f.upload(f.alice, f.number, "question", q.ID, "e.txt", nil, false).want(t, http.StatusUnprocessableEntity)
 	f.upload(f.alice, f.number, "question", "00000000-0000-0000-0000-00000000dead", "a.txt", []byte("x"), false).want(t, http.StatusNotFound)
 	f.upload(f.alice, f.number, "bogus", q.ID, "a.txt", []byte("x"), false).want(t, http.StatusUnprocessableEntity)
-	// Ответы — только координатор.
-	f.upload(f.alice, f.number, "answer", q.ID, "a.txt", []byte("x"), false).want(t, http.StatusForbidden)
+	// Строки импорта — только координатор; к ответу участник прикрепляет (владельца-ответа нет — 404).
+	f.upload(f.alice, f.number, "import_row", q.ID, "a.txt", []byte("x"), false).want(t, http.StatusForbidden)
+	f.upload(f.alice, f.number, "answer", q.ID, "a.txt", []byte("x"), false).want(t, http.StatusNotFound)
 	// Больше 15 МБ — 413.
 	big := make([]byte, 15<<20+1)
 	f.upload(f.alice, f.number, "question", q.ID, "big.bin", big, false).want(t, http.StatusRequestEntityTooLarge)

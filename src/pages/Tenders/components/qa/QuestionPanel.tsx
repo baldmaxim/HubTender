@@ -1,30 +1,17 @@
 import { FC, useState } from 'react';
-import { App, Button, Result, Skeleton, Space, Tag } from 'antd';
-import { EditOutlined, FileAddOutlined, LeftOutlined } from '@ant-design/icons';
+import { Button, Result, Skeleton, Space } from 'antd';
+import { EditOutlined, FileAddOutlined } from '@ant-design/icons';
 import {
   createQaQuestionVersion,
-  getQaConflict,
-  getQaErrorInfo,
   patchQaQuestion,
-  runQaQuestionAction,
-  updateQaDecision,
 } from '../../../../lib/api/tenderQa';
-import type {
-  IQaDecisionPatch,
-  IQaMe,
-  IQaQuestionItem,
-  IQaUser,
-  QaQuestionAction,
-} from '../../../../lib/api/tenderQa.types';
+import type { IQaMe, IQaQuestionItem, IQaUser } from '../../../../lib/api/tenderQa.types';
 import { AttachmentList } from './AttachmentList';
 import { AttachmentUpload } from './AttachmentUpload';
-import { ConflictMine } from './ConflictMine';
 import { useQaCssVars } from './hooks/useQaCssVars';
 import { useTenderQaQuestion } from './hooks/useTenderQaQuestion';
 import { QaBlock } from './QaBlock';
-import { QuestionActions } from './QuestionActions';
 import { QuestionAnswersBlock } from './QuestionAnswersBlock';
-import { QuestionDecisionBlock } from './QuestionDecisionBlock';
 import { QuestionForm, type QuestionFormMode } from './QuestionForm';
 import { QuestionInfoBlock } from './QuestionInfoBlock';
 import {
@@ -32,13 +19,8 @@ import {
   QuestionClarificationsBlock,
   QuestionPackagesBlock,
 } from './QuestionMetaBlocks';
-import { QA_CONFLICT_MESSAGE } from './qaFormat';
 import { getQuestionPermissions } from './questionRules';
-import { QUESTION_STATUS_META } from './statusMeta';
 import styles from './qa.module.css';
-import pageStyles from './qaPage.module.css';
-
-const CLOSE_HINT = 'Для закрытия укажите принятое решение или отметьте «Принято к сведению»';
 
 interface IQuestionPanelProps {
   tenderNumber: string;
@@ -47,72 +29,31 @@ interface IQuestionPanelProps {
   users: IQaUser[];
   /** Все вопросы тендера (для выбора исходного вопроса и подписи родителя). */
   questions: IQaQuestionItem[];
-  /** «← К списку» (на узком экране карточка закрывает список); null — кнопка не нужна. */
-  onBack: (() => void) | null;
+  /** С чего начать: просмотр, правка полей или новая версия (из меню «…» строки). */
+  initialMode?: QuestionFormMode | 'view';
   /** Данные вопроса изменились — обновить список. */
   onChanged: () => void;
 }
 
-/** Карточка вопроса справа от списка (или вместо него на узком экране). Состояние сбрасывается по key = id. */
+/**
+ * «Подробнее» (внутри Drawer): реквизиты, версии, история ответов с источниками, пакеты, связанные уточнения,
+ * вложения, журнал, правка полей и новая версия. Ответ и решение — в раскрытой строке списка.
+ * Состояние сбрасывается по key.
+ */
 export const QuestionPanel: FC<IQuestionPanelProps> = ({
   tenderNumber,
   questionId,
   me,
   users,
   questions,
-  onBack,
+  initialMode = 'view',
   onChanged,
 }) => {
-  const { message } = App.useApp();
   const cssVars = useQaCssVars();
   const { data: card, loading, error, reload } = useTenderQaQuestion(tenderNumber, questionId);
-  const [mode, setMode] = useState<QuestionFormMode | 'view'>('view');
-  const [mine, setMine] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<QuestionFormMode | 'view'>(initialMode);
 
   const perms = card ? getQuestionPermissions(card, me) : null;
-
-  /** Общий каркас мутации: успех → обновить карточку и список; 409 QA_CONFLICT → актуальная версия + «Ваш вариант». */
-  const mutate = async (run: () => Promise<unknown>, mineText?: string): Promise<boolean> => {
-    try {
-      await run();
-      await refresh();
-      return true;
-    } catch (err) {
-      if (getQaConflict<IQaQuestionItem>(err)) {
-        message.warning(QA_CONFLICT_MESSAGE);
-        if (mineText) setMine(mineText);
-        await refresh();
-      } else {
-        message.error(getQaErrorInfo(err).message);
-      }
-      return false;
-    }
-  };
-
-  const handleAction = async (action: QaQuestionAction, reason?: string) => {
-    if (!card) return;
-    if (action === 'close' && !(card.decision_text ?? '').trim() && !card.acknowledged) {
-      message.warning(CLOSE_HINT);
-      return;
-    }
-    setBusy(true);
-    await mutate(() => runQaQuestionAction(tenderNumber, card.id, card.row_version, action, reason));
-    setBusy(false);
-  };
-
-  const handleDecision = (patch: IQaDecisionPatch, mineText: string) =>
-    mutate(() => updateQaDecision(tenderNumber, card?.id ?? '', card?.row_version ?? 0, patch), mineText);
-
-  const title = card ? (
-    <Space wrap>
-      <span>В-{card.seq}</span>
-      <Tag color={QUESTION_STATUS_META[card.status].color}>{QUESTION_STATUS_META[card.status].label}</Tag>
-      {card.is_legacy ? <Tag>перенос</Tag> : null}
-    </Space>
-  ) : (
-    'Вопрос'
-  );
 
   const refresh = async () => {
     await reload();
@@ -126,14 +67,6 @@ export const QuestionPanel: FC<IQuestionPanelProps> = ({
 
   return (
     <div className={styles.panelScope} style={cssVars}>
-      <div className={pageStyles.panelHead}>
-        {onBack ? (
-          <Button icon={<LeftOutlined />} onClick={onBack}>
-            К списку
-          </Button>
-        ) : null}
-        <div className={pageStyles.panelTitle}>{title}</div>
-      </div>
       {loading && !card ? <Skeleton active paragraph={{ rows: 8 }} /> : null}
       {error && !card ? (
         <Result status="warning" title="Не удалось загрузить вопрос" subTitle={error.message} />
@@ -141,8 +74,6 @@ export const QuestionPanel: FC<IQuestionPanelProps> = ({
 
       {card && perms ? (
         <div className={styles.panelBody}>
-          {mine ? <ConflictMine text={mine} onDismiss={() => setMine(null)} /> : null}
-
           {mode === 'view' ? (
             <>
               <Space wrap>
@@ -157,7 +88,6 @@ export const QuestionPanel: FC<IQuestionPanelProps> = ({
                   </Button>
                 ) : null}
               </Space>
-              <QuestionActions actions={perms.actions} busy={busy} onAction={handleAction} />
             </>
           ) : null}
 
@@ -190,21 +120,12 @@ export const QuestionPanel: FC<IQuestionPanelProps> = ({
             </QaBlock>
           )}
 
-          <QaBlock title="Официальные ответы">
+          <QaBlock title="История ответов">
             <QuestionAnswersBlock
               tenderNumber={tenderNumber}
               answers={card.answers ?? []}
               canDeleteAttachment={perms.canDeleteAttachment}
               onChanged={() => void refresh()}
-            />
-          </QaBlock>
-
-          <QaBlock title="Принятое решение СУ-10">
-            <QuestionDecisionBlock
-              key={card.row_version}
-              question={card}
-              canDecide={perms.canDecide}
-              onSave={handleDecision}
             />
           </QaBlock>
 

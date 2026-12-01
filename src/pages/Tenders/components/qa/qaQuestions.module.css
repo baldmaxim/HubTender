@@ -1,0 +1,622 @@
+/* Вкладка «Вопросы»: список на всю ширину, раскрытие строки, строка добавления, Drawer «Подробнее».
+   Цвета — только через --qa-* (qaCssVars.ts); корень раздела и Drawer получают переменные на своей обёртке.
+   Mobile-first: база — 360 px, таблица — от 768 px. */
+
+.muted,
+.meta {
+  color: var(--qa-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.errorText {
+  color: var(--qa-danger);
+}
+
+.accounted {
+  color: var(--qa-success);
+}
+
+.fullText {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.wrap {
+  overflow-wrap: anywhere;
+}
+
+.spacer {
+  flex: 1 1 auto;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Не больше трёх строк в списке; целиком — в раскрытии. */
+.clamp {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Тулбар */
+.toolbar {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.toolbarMain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.search {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.chipsWrap {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.chipsWrap::-webkit-scrollbar {
+  display: none;
+}
+
+.chipsWrap > :global(.ant-segmented) {
+  width: max-content;
+}
+
+.chipsWrap :global(.ant-segmented-item-label) {
+  white-space: nowrap;
+}
+
+.addBtn {
+  min-height: 44px;
+}
+
+.resetChip {
+  border-radius: 999px;
+}
+
+/* «+ Вопрос» на телефоне — плавающая кнопка внизу справа. */
+.fab {
+  position: fixed;
+  right: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 20;
+  width: 56px;
+  height: 56px;
+  box-shadow: 0 4px 12px var(--qa-fill-strong);
+}
+
+.iconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.menuPopup {
+  min-width: 220px;
+}
+
+/* Таблица */
+.table :global(.ant-table-cell) {
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+
+.row {
+  cursor: pointer;
+  min-height: 48px;
+}
+
+.row:focus-visible {
+  outline: 2px solid var(--qa-accent);
+  outline-offset: -2px;
+}
+
+.row > :global(td) {
+  transition: background-color 0.2s ease-out;
+}
+
+.rowNew > :global(td) {
+  background: var(--qa-accent-bg) !important;
+}
+
+.draftRowTr > :global(td) {
+  background: var(--qa-accent-bg);
+}
+
+.expandedRow > :global(td) {
+  padding: 0 !important;
+  background: var(--qa-fill);
+}
+
+.num {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tinyTag {
+  color: var(--qa-muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.statusTag {
+  margin: 0;
+  white-space: normal;
+}
+
+.qCell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.refLine {
+  color: var(--qa-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.qText {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.clip {
+  flex: none;
+  color: var(--qa-muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* Раскрытие строки */
+.expanded {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 12px;
+  animation: qaFadeIn 0.18s ease-out;
+}
+
+@keyframes qaFadeIn {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.label {
+  color: var(--qa-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.smallBtn {
+  min-width: 44px;
+}
+
+.actionsRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.answerForm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.earlier {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Вложения в раскрытии — компактные превью. */
+.compactAtt :global(.ant-image-img) {
+  max-width: 120px;
+  max-height: 72px;
+  object-fit: cover;
+}
+
+/* Очередь файлов: скрепка и миниатюры */
+.queueRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.thumb {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border: 1px solid var(--qa-border);
+  border-radius: 6px;
+  background: var(--qa-bg);
+}
+
+.thumbImg {
+  width: 100%;
+  height: 100%;
+  border-radius: 5px;
+  object-fit: cover;
+}
+
+.thumbFile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 2px;
+  color: var(--qa-muted);
+}
+
+.thumbName {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Видимая часть ✕ — 22 px, зона касания расширена до 44 px. */
+.thumbRemove {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--qa-border);
+  border-radius: 50%;
+  background: var(--qa-bg-elevated);
+  color: var(--qa-text);
+  font-size: 11px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.thumbRemove::after {
+  position: absolute;
+  inset: -11px;
+  content: '';
+}
+
+/* Строка добавления */
+.draft {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px dashed var(--qa-accent);
+  border-radius: var(--qa-radius);
+  background: var(--qa-bg);
+}
+
+.draftDrop {
+  border-style: solid;
+  background: var(--qa-accent-bg);
+}
+
+.draftBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.draftSection {
+  flex: 1 1 160px;
+  min-width: 0;
+  max-width: 260px;
+}
+
+.draftMore {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cardDraft {
+  padding: 0;
+}
+
+/* Карточки (< 768 px) */
+.qCard {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--qa-border);
+  border-radius: var(--qa-radius);
+  background: var(--qa-bg);
+  transition: background-color 0.2s ease-out;
+}
+
+.qCard.rowNew {
+  background: var(--qa-accent-bg);
+}
+
+.qCardHead {
+  display: flex;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.qCardMain {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 10px 4px 10px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--qa-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.qCardTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.qCardLine {
+  overflow-wrap: anywhere;
+}
+
+.qCardMenu {
+  flex: none;
+  padding: 2px 2px 0 0;
+}
+
+/* Окна форм фильтров и колонок */
+.filtersForm,
+.columnsForm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.formLabel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--qa-muted);
+  font-size: 13px;
+}
+
+.switchRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.columnsGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Drawer «Подробнее»: высота по dvh, тело прокручивается, длинный текст переносится. */
+.drawerRoot {
+  bottom: auto;
+  height: 100dvh;
+}
+
+.drawerHeader {
+  padding-top: calc(12px + env(safe-area-inset-top));
+}
+
+.drawerBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  overflow-wrap: anywhere;
+}
+
+.drawerBody :global(.ant-descriptions-item-content),
+.drawerBody :global(.ant-collapse-content-box) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.drawerTitle {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+/* Тач-экраны: тап-цели ≥ 44 px, шрифт полей ≥ 16 px (у allowClear — на обёртке). */
+@media (max-width: 767px), (pointer: coarse) {
+  .iconBtn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .menuPopup :global(.ant-dropdown-menu-item) {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+  }
+
+  .draft :global(.ant-input),
+  .draft :global(.ant-input-affix-wrapper),
+  .draft :global(.ant-select),
+  .draft :global(.ant-select-selection-search-input),
+  .expanded :global(.ant-input),
+  .expanded :global(.ant-input-affix-wrapper),
+  .toolbar :global(.ant-input),
+  .toolbar :global(.ant-input-affix-wrapper),
+  .drawerBody :global(.ant-input),
+  .drawerBody :global(.ant-input-affix-wrapper) {
+    font-size: 16px;
+  }
+
+  .draft :global(.ant-btn),
+  .expanded :global(.ant-btn),
+  .toolbar :global(.ant-btn) {
+    min-height: 44px;
+  }
+
+  .draft :global(.ant-select-selector) {
+    min-height: 44px;
+  }
+
+  .draft :global(.ant-select.ant-select-single) {
+    height: auto;
+    min-height: 44px;
+  }
+
+  .toolbar :global(.ant-segmented-item-label) {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 10px;
+  }
+
+  .expanded :global(.ant-checkbox-wrapper) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .row {
+    min-height: 48px;
+  }
+}
+
+@media (min-width: 768px) {
+  .toolbar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .search {
+    flex: 1 1 240px;
+    max-width: 360px;
+  }
+
+  .tools {
+    margin-left: auto;
+  }
+
+  .expanded {
+    padding: 12px 16px 16px 72px;
+  }
+
+  .draftMore {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .expanded {
+    animation: none;
+  }
+
+  .row > :global(td),
+  .qCard {
+    transition: none;
+  }
+}

@@ -22,6 +22,22 @@ export const QUESTION_STATUS_META: Record<QaQuestionStatus, IStatusMeta> = {
   withdrawn: { label: 'Снят', color: 'volcano' },
 };
 
+/** Статус для пользователя: 8 внутренних статусов сведены к 4 + «Снят». Точные статусы — в «Подробнее» и журнале. */
+export interface IUserStatusMeta extends IStatusMeta {
+  tooltip?: string;
+}
+
+export const USER_STATUS_META: Record<QaQuestionStatus, IUserStatusMeta> = {
+  draft: { label: 'К отправке', color: 'default' },
+  review: { label: 'К отправке', color: 'default' },
+  ready: { label: 'К отправке', color: 'default' },
+  sent: { label: 'Ждём ответ', color: 'blue' },
+  partial: { label: 'Ждём ответ', color: 'blue', tooltip: 'Частичный ответ' },
+  answered: { label: 'Ответ получен', color: 'green' },
+  closed: { label: 'Решено', color: 'geekblue' },
+  withdrawn: { label: 'Снят', color: 'volcano' },
+};
+
 export const QUESTION_STATUS_ORDER: QaQuestionStatus[] = [
   'draft',
   'review',
@@ -68,9 +84,17 @@ export const ACTION_LABEL: Record<QaQuestionAction, string> = {
   approve: 'Утвердить',
   return: 'Вернуть в черновик',
   withdraw: 'Снять вопрос',
-  close: 'Закрыть',
-  reopen: 'Переоткрыть',
+  close: 'Решено ✓',
+  reopen: 'Открыть снова',
 };
+
+/** Подписи действий в меню «…» строки вопроса. */
+export const ACTION_MENU_LABEL: Record<QaQuestionAction, string> = {
+  ...ACTION_LABEL,
+  close: 'Закрыть вопрос',
+};
+
+export const CLOSE_HINT = 'Впишите решение или нажмите «Принято к сведению»';
 
 export const AUDIT_ACTION_LABEL: Record<string, string> = {
   'question.create': 'Создан вопрос',

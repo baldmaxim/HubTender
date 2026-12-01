@@ -128,7 +128,7 @@ func lockFormQuestions(ctx context.Context, tx pgx.Tx, tenderNumber string, ids 
 }
 
 // qaCheckFormQuestions: сначала конфликт с живым пакетом (статус вопроса при формировании
-// остаётся ready, поэтому параллельного соперника отсекает только эта проверка), затем состояние.
+// не меняется, поэтому параллельного соперника отсекает только эта проверка), затем состояние.
 func qaCheckFormQuestions(ctx context.Context, tx pgx.Tx, qs []qaLockedQuestion) error {
 	versionIDs := make([]string, len(qs))
 	for i, q := range qs {
@@ -165,8 +165,8 @@ func qaCheckFormQuestions(ctx context.Context, tx pgx.Tx, qs []qaLockedQuestion)
 		if q.Direction != QADirectionOutgoing {
 			return NewQAError(QACodeValidation, fmt.Sprintf("Вопрос В-%d — вопрос заказчика, в пакет он не попадает", q.Seq))
 		}
-		if q.Status != QAStatusReady {
-			return NewQAError(QACodeValidation, fmt.Sprintf("Вопрос В-%d не готов к отправке (статус «%s»)", q.Seq, qaStatusLabels[q.Status]))
+		if !IsQAUnsentStatus(q.Status) {
+			return NewQAError(QACodeValidation, fmt.Sprintf("Вопрос В-%d уже отправлен или закрыт (статус «%s»)", q.Seq, qaStatusLabels[q.Status]))
 		}
 	}
 	return nil
@@ -344,7 +344,7 @@ func lockPackage(ctx context.Context, tx pgx.Tx, tenderNumber, packageID string,
 	return status, nil
 }
 
-// SendPackage отмечает сформированный пакет отправленным; вопросы пакета ready → sent.
+// SendPackage отмечает сформированный пакет отправленным; не отправленные вопросы пакета (QAUnsentStatuses) → sent.
 func (r *TenderQARepo) SendPackage(ctx context.Context, tenderNumber, packageID, userID string, rowVersion int,
 	sentDate *time.Time, outgoingRef string) (*QAPackage, error) {
 	if !IsQAUUID(packageID) {
@@ -372,9 +372,9 @@ func (r *TenderQARepo) SendPackage(ctx context.Context, tenderNumber, packageID,
 		tag, err := tx.Exec(ctx, `
 			UPDATE public.tender_qa_questions
 			SET status = 'sent', row_version = row_version + 1, updated_at = now(), updated_by = NULLIF($2, '')::uuid
-			WHERE status = 'ready' AND id IN (
+			WHERE status = ANY($3::text[]) AND id IN (
 			    SELECT question_id FROM public.tender_qa_package_items WHERE package_id = $1::uuid AND active)`,
-			packageID, userID)
+			packageID, userID, QAUnsentStatuses)
 		if err != nil {
 			return fmt.Errorf("tenderQA.SendPackage questions: %w", err)
 		}
@@ -392,7 +392,7 @@ func (r *TenderQARepo) SendPackage(ctx context.Context, tenderNumber, packageID,
 	return pkg, nil
 }
 
-// CancelPackage отменяет сформированный пакет: строки неактивны, вопросы остаются ready.
+// CancelPackage отменяет сформированный пакет: строки неактивны, вопросы остаются в прежнем статусе.
 func (r *TenderQARepo) CancelPackage(ctx context.Context, tenderNumber, packageID, userID string, rowVersion int, reason string) (*QAPackage, error) {
 	if !IsQAUUID(packageID) {
 		return nil, NewQAError(QACodeNotFound, "Пакет не найден")

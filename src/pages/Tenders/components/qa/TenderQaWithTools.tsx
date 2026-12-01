@@ -1,4 +1,5 @@
 import { FC, ReactNode, useCallback, useMemo, useState } from 'react';
+import type { MenuProps } from 'antd';
 import { ImportsView } from './ImportsView';
 import { PackagesView } from './PackagesView';
 import { QaToolbarActions } from './QaToolbarActions';
@@ -53,6 +54,25 @@ export const TenderQaWithTools: FC<ITenderQaWithToolsProps> = ({
     [wizardOpen, importState, bump, renderLegacyAction],
   );
 
+  const renderQuestionsTools = useCallback(
+    (ctx: IQaSectionContext, extraMenuItems: MenuProps['items'], isMobile: boolean) => (
+      <QaToolbarActions
+        ctx={ctx}
+        variant="menu"
+        extraMenuItems={extraMenuItems}
+        isMobile={isMobile}
+        wizardOpen={wizardOpen}
+        onWizardOpenChange={setWizardOpen}
+        importOpen={importState.open}
+        importSourceId={importState.sourceId}
+        onImportOpenChange={(open) => setImportState((prev) => ({ open, sourceId: open ? prev.sourceId : null }))}
+        onChanged={bump}
+        legacyAction={renderLegacyAction?.(ctx)}
+      />
+    ),
+    [wizardOpen, importState, bump, renderLegacyAction],
+  );
+
   const extraSegments = useMemo<IQaExtraSegment[]>(
     () => [
       {
@@ -85,6 +105,7 @@ export const TenderQaWithTools: FC<ITenderQaWithToolsProps> = ({
       segment={segment}
       onSegmentChange={onSegmentChange}
       renderToolbarActions={renderToolbarActions}
+      renderQuestionsTools={renderQuestionsTools}
       extraSegments={extraSegments}
     />
   );

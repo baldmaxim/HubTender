@@ -1,111 +1,88 @@
-import { FC } from 'react';
-import { Button, Input, Select } from 'antd';
-import { ClearOutlined, SearchOutlined } from '@ant-design/icons';
-import type { QaQuestionStatus } from '../../../../lib/api/tenderQa.types';
+import { FC, ReactNode, Ref } from 'react';
+import { Button, Input, Segmented } from 'antd';
+import { CloseOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import {
-  EMPTY_QUESTION_FILTERS,
-  type IFilterOption,
+  CHIP_LABEL,
+  CHIP_ORDER,
   type IQuestionFilters,
-  type QuestionKindFilter,
+  type QuestionChip,
 } from './questionFilters';
-import { QUESTION_STATUS_META, QUESTION_STATUS_ORDER } from './statusMeta';
-import styles from './qa.module.css';
+import styles from './qaQuestions.module.css';
 
 interface IQuestionFiltersBarProps {
   value: IQuestionFilters;
   onChange: (next: IQuestionFilters) => void;
-  sections: IFilterOption[];
-  responsibles: IFilterOption[];
-  packages: IFilterOption[];
+  counts: Record<QuestionChip, number>;
+  /** Активны ли фильтры из «⋯ → Фильтры» (показывается чип «Сбросить фильтры»). */
+  extraActive: boolean;
+  onResetExtra: () => void;
+  onAdd: () => void;
+  addRef: Ref<HTMLButtonElement>;
+  isMobile: boolean;
+  /** Правая часть: «Скачать форму» и «⋯». */
+  tools: ReactNode;
 }
 
-const kindOptions: { value: QuestionKindFilter; label: string }[] = [
-  { value: 'all', label: 'Все' },
-  { value: 'ours', label: 'Наши вопросы' },
-  { value: 'extra', label: 'Доп. вопросы' },
-];
-
-const statusOptions = QUESTION_STATUS_ORDER.map((s) => ({ value: s, label: QUESTION_STATUS_META[s].label }));
-
+/** Тулбар списка вопросов: «+ Вопрос», поиск, чипы статусов, чип сброса фильтров, инструменты. */
 export const QuestionFiltersBar: FC<IQuestionFiltersBarProps> = ({
   value,
   onChange,
-  sections,
-  responsibles,
-  packages,
-}) => {
-  const patch = (p: Partial<IQuestionFilters>) => onChange({ ...value, ...p });
-  const dirty =
-    value.query !== '' ||
-    value.statuses.length > 0 ||
-    value.section !== null ||
-    value.responsibleId !== null ||
-    value.packageId !== null ||
-    value.kind !== 'all';
-
-  return (
-    <div className={styles.filters}>
+  counts,
+  extraActive,
+  onResetExtra,
+  onAdd,
+  addRef,
+  isMobile,
+  tools,
+}) => (
+  <div className={styles.toolbar}>
+    <div className={styles.toolbarMain}>
+      {isMobile ? null : (
+        <Button ref={addRef} type="primary" icon={<PlusOutlined />} className={styles.addBtn} onClick={onAdd}>
+          Вопрос
+        </Button>
+      )}
       <Input
-        className={styles.filterSearch}
+        className={styles.search}
         prefix={<SearchOutlined aria-hidden />}
         value={value.query}
-        onChange={(e) => patch({ query: e.target.value })}
+        onChange={(e) => onChange({ ...value, query: e.target.value })}
         allowClear
-        placeholder="Поиск по тексту, номеру, шифру, ответу"
+        placeholder="Поиск по вопросу, ответу, решению"
         aria-label="Поиск по вопросам"
       />
-      <Select<QuestionKindFilter>
-        className={styles.filterSelect}
-        value={value.kind}
-        options={kindOptions}
-        onChange={(kind) => patch({ kind })}
-        aria-label="Вид вопроса"
-      />
-      <Select<QaQuestionStatus[]>
-        mode="multiple"
-        className={styles.filterSelect}
-        value={value.statuses}
-        options={statusOptions}
-        onChange={(statuses) => patch({ statuses })}
-        maxTagCount="responsive"
-        allowClear
-        placeholder="Статус"
-      />
-      <Select
-        className={styles.filterSelect}
-        value={value.section}
-        options={sections}
-        onChange={(section) => patch({ section: section ?? null })}
-        showSearch
-        optionFilterProp="label"
-        allowClear
-        placeholder="Раздел"
-      />
-      <Select
-        className={styles.filterSelect}
-        value={value.responsibleId}
-        options={responsibles}
-        onChange={(responsibleId) => patch({ responsibleId: responsibleId ?? null })}
-        showSearch
-        optionFilterProp="label"
-        allowClear
-        placeholder="Ответственный"
-      />
-      {packages.length > 0 ? (
-        <Select
-          className={styles.filterSelect}
-          value={value.packageId}
-          options={packages}
-          onChange={(packageId) => patch({ packageId: packageId ?? null })}
-          allowClear
-          placeholder="Пакет"
-        />
-      ) : null}
-      {dirty ? (
-        <Button icon={<ClearOutlined />} onClick={() => onChange(EMPTY_QUESTION_FILTERS)}>
-          Сбросить
-        </Button>
-      ) : null}
+      {isMobile ? null : <div className={styles.chipsWrap}>{renderChips(value, onChange, counts)}</div>}
+      <div className={styles.tools}>{tools}</div>
     </div>
-  );
-};
+    {isMobile ? <div className={styles.chipsWrap}>{renderChips(value, onChange, counts)}</div> : null}
+    {extraActive ? (
+      <Button size="small" className={styles.resetChip} icon={<CloseOutlined />} iconPosition="end" onClick={onResetExtra}>
+        Сбросить фильтры
+      </Button>
+    ) : null}
+    {isMobile ? (
+      <Button
+        ref={addRef}
+        type="primary"
+        shape="circle"
+        icon={<PlusOutlined />}
+        className={styles.fab}
+        aria-label="Добавить вопрос"
+        onClick={onAdd}
+      />
+    ) : null}
+  </div>
+);
+
+const renderChips = (
+  value: IQuestionFilters,
+  onChange: (next: IQuestionFilters) => void,
+  counts: Record<QuestionChip, number>,
+) => (
+  <Segmented<QuestionChip>
+    value={value.chip}
+    onChange={(chip) => onChange({ ...value, chip })}
+    options={CHIP_ORDER.map((chip) => ({ value: chip, label: `${CHIP_LABEL[chip]} ${counts[chip]}` }))}
+    aria-label="Фильтр по статусу"
+  />
+);

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { MenuProps } from 'antd';
 import type { IQaAnchor, IQaMe, IQaQuestionItem } from '../../../../lib/api/tenderQa.types';
 
 /** Контекст раздела для слотов тулбара и дополнительных сегментов (пакеты, загрузки, перенос). */
@@ -49,6 +50,11 @@ export interface ITenderQaSectionProps extends IQaTenderSourceProps {
   onSegmentChange: (segment: TQaSegment) => void;
   /** Кнопки тулбара для координатора: «Скачать форму для заказчика», «Загрузить ответы», «Перенос из таблицы». */
   renderToolbarActions?: (ctx: IQaSectionContext) => ReactNode;
+  /**
+   * Правая часть тулбара вкладки «Вопросы» для координатора: «Скачать форму» и «⋯» (пункты координатора
+   * + extraMenuItems самой вкладки). Если задан, renderToolbarActions на этой вкладке не показывается.
+   */
+  renderQuestionsTools?: (ctx: IQaSectionContext, extraMenuItems: MenuProps['items'], isMobile: boolean) => ReactNode;
   /** Сегменты после «Вопросы» и «Уточнения по ТЗ»: «Пакеты», «Загрузки». */
   extraSegments?: IQaExtraSegment[];
 }

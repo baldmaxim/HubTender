@@ -268,19 +268,25 @@ func TestTenderQALegacy_ApplyScenario(t *testing.T) {
 		t.Errorf("legacy-источник в списке загрузок: %v", imports)
 	}
 
-	// Исторические вопросы не в кандидатах пакета; готовый вопрос — единственный кандидат.
+	// Исторические вопросы с ответом/отправкой не в кандидатах; перенесённые без ответа и без группы
+	// «Направлено» (статус review) — не отправленные исходящие, поэтому кандидаты; готовый вопрос идёт следом.
 	var cands []repository.QAQuestionItem
 	resp = f.do(f.coord, http.MethodGet, f.base(n)+"/packages/candidates", nil)
 	resp.want(t, http.StatusOK)
 	resp.data(t, &cands)
-	if len(cands) != 0 {
-		t.Fatalf("кандидатов %d, ожидалось 0", len(cands))
+	if len(cands) != 3 {
+		t.Fatalf("кандидатов %d, ожидалось 3 (исторические review)", len(cands))
+	}
+	for _, c := range cands {
+		if c.Status != "review" {
+			t.Fatalf("кандидат со статусом %s", c.Status)
+		}
 	}
 	ready := f.readyQuestion(n, "Новый готовый вопрос", nil)
 	resp = f.do(f.coord, http.MethodGet, f.base(n)+"/packages/candidates", nil)
 	resp.want(t, http.StatusOK)
 	resp.data(t, &cands)
-	if len(cands) != 1 || cands[0].ID != ready.ID {
+	if len(cands) != 4 || cands[3].ID != ready.ID {
 		t.Fatalf("кандидаты: %+v", cands)
 	}
 

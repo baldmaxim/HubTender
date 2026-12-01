@@ -21,6 +21,7 @@ func (h *TenderQAHandler) Register(r chi.Router) {
 	r.Post(base+"/questions/{qid}/actions", h.QuestionAction())
 	r.Post(base+"/questions/{qid}/versions", h.NewQuestionVersion())
 	r.Patch(base+"/questions/{qid}/decision", h.UpdateDecision())
+	r.Post(base+"/questions/{qid}/answers", h.AddManualAnswer)
 
 	r.Get(base+"/clarifications", h.ListClarifications)
 	r.Post(base+"/clarifications", h.CreateClarification)

@@ -212,3 +212,15 @@ button.clarSelected:hover {
     min-height: 44px;
   }
 }
+
+/* Вкладка «Вопросы»: список на всю ширину, прокручивается сам. */
+.singlePane {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}

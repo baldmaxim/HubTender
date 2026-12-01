@@ -167,7 +167,7 @@ func parseQASentDate(raw *string) (*time.Time, error) {
 	return &t, nil
 }
 
-// SendPackage отмечает пакет отправленным; вопросы ready → sent.
+// SendPackage отмечает пакет отправленным; не отправленные вопросы (draft/review/ready) → sent.
 func (s *TenderQAService) SendPackage(ctx context.Context, sess *QASession, id string, req QAPackageSendRequest) (*repository.QAPackage, error) {
 	if err := sess.requireCoordinator(); err != nil {
 		return nil, err

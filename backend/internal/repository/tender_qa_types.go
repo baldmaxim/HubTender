@@ -50,6 +50,21 @@ const (
 	QAStatusWithdrawn = "withdrawn"
 )
 
+// QAUnsentStatuses — статусы «не отправленного» исходящего вопроса: такие вопросы
+// — кандидаты пакета, допустимы при формировании, а при отправке пакета → sent.
+// Единственный источник для кандидатов, проверки формирования и SendPackage.
+var QAUnsentStatuses = []string{QAStatusDraft, QAStatusReview, QAStatusReady}
+
+// IsQAUnsentStatus — статус входит в QAUnsentStatuses.
+func IsQAUnsentStatus(status string) bool {
+	for _, s := range QAUnsentStatuses {
+		if s == status {
+			return true
+		}
+	}
+	return false
+}
+
 // QAClientPosition — позиция заказчика, к которой привязан вопрос.
 type QAClientPosition struct {
 	ID             string  `json:"id"`

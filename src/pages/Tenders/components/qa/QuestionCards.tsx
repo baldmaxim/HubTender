@@ -1,51 +1,69 @@
-import { FC, useState } from 'react';
-import { Button, Empty, Tag } from 'antd';
-import { CheckOutlined } from '@ant-design/icons';
+import { FC, ReactNode, useState } from 'react';
+import { Button, Empty } from 'antd';
 import type { IQaQuestionItem } from '../../../../lib/api/tenderQa.types';
-import { formatDate, questionRef } from './qaFormat';
-import { QUESTION_STATUS_META } from './statusMeta';
-import styles from './qa.module.css';
+import { AnswerText, DecisionText, QuestionNumber, QuestionStatusTag, QuestionTextCell } from './QuestionCells';
+import styles from './qaQuestions.module.css';
 
 const PAGE = 30;
 
 interface IQuestionCardsProps {
   items: IQaQuestionItem[];
-  onOpen: (id: string) => void;
+  expandedIds: string[];
+  onToggle: (id: string) => void;
+  highlightId: string | null;
+  /** Карточка-черновик (форма добавления) — первая в списке. */
+  draft: ReactNode;
+  renderMenu: (q: IQaQuestionItem) => ReactNode;
+  renderExpanded: (q: IQaQuestionItem) => ReactNode;
 }
 
-/** Карточки вопросов для экранов < 768 px. */
-export const QuestionCards: FC<IQuestionCardsProps> = ({ items, onOpen }) => {
+/** Карточки вопросов для экранов < 768 px; тап по шапке раскрывает карточку так же, как строку таблицы. */
+export const QuestionCards: FC<IQuestionCardsProps> = ({
+  items,
+  expandedIds,
+  onToggle,
+  highlightId,
+  draft,
+  renderMenu,
+  renderExpanded,
+}) => {
   const [shown, setShown] = useState(PAGE);
-  if (items.length === 0) return <Empty description="Вопросов нет" />;
+  if (items.length === 0 && !draft) return <Empty description="Вопросов нет" />;
 
   return (
     <div className={styles.cards}>
+      {draft ? <div className={styles.cardDraft}>{draft}</div> : null}
       {items.slice(0, shown).map((q) => {
-        const meta = QUESTION_STATUS_META[q.status];
-        const ref = questionRef(q);
+        const expanded = expandedIds.includes(q.id);
         return (
-          <button key={q.id} type="button" className={styles.card} onClick={() => onOpen(q.id)}>
-            <span className={styles.cardHead}>
-              <strong>В-{q.seq}</strong>
-              <Tag color={meta.color}>{meta.label}</Tag>
-              {q.direction === 'incoming' ? <Tag color="purple">Доп. вопрос</Tag> : null}
-              {q.accounted_in_calc ? (
-                <span className={styles.accounted}>
-                  <CheckOutlined aria-hidden /> Учтено
+          <div key={q.id} className={`${styles.qCard} ${q.id === highlightId ? styles.rowNew : ''}`}>
+            <div className={styles.qCardHead}>
+              <button
+                type="button"
+                className={styles.qCardMain}
+                aria-expanded={expanded}
+                onClick={() => onToggle(q.id)}
+              >
+                <span className={styles.qCardTop}>
+                  <QuestionNumber q={q} />
+                  <QuestionStatusTag q={q} />
                 </span>
-              ) : null}
-            </span>
-            {ref ? <span className={styles.muted}>{ref}</span> : null}
-            <span className={styles.fullText}>{q.text}</span>
-            {q.responsible_name ? <span className={styles.muted}>Ответственный: {q.responsible_name}</span> : null}
-            <span className={styles.muted}>
-              Отправлен: {q.sent_date ? formatDate(q.sent_date) : '—'} · Ответ: {q.answer_date ? formatDate(q.answer_date) : '—'}
-            </span>
-            {q.last_answer ? <span className={styles.fullText}>Ответ: {q.last_answer.text}</span> : null}
-            {q.packages.length ? (
-              <span className={styles.muted}>Пакет: {q.packages.map((p) => `№ ${p.number}`).join(', ')}</span>
-            ) : null}
-          </button>
+                {expanded ? null : (
+                  <>
+                    <QuestionTextCell q={q} showRef />
+                    <span className={styles.qCardLine}>
+                      <span className={styles.muted}>Ответ:</span> <AnswerText q={q} />
+                    </span>
+                    <span className={styles.qCardLine}>
+                      <span className={styles.muted}>Решение:</span> <DecisionText q={q} />
+                    </span>
+                  </>
+                )}
+              </button>
+              <div className={styles.qCardMenu}>{renderMenu(q)}</div>
+            </div>
+            {expanded ? renderExpanded(q) : null}
+          </div>
         );
       })}
       {shown < items.length ? (

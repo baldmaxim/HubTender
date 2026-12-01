@@ -118,7 +118,7 @@ GRANT на новые таблицы/последовательности — к
 
 `tender_qa_audit` (id bigserial, tender_number, entity_type, entity_id uuid, action text, user_id uuid, at timestamptz DEFAULT now(), details jsonb)
  Пишется приложением в той же транзакции. Действия: question.create/update/submit/approve/return/withdraw/close/reopen/version,
- question.decision/accounted, package.form/download/send/cancel, import.source/parse/confirm/row_update, legacy.apply,
+ question.decision/accounted, answer.manual, package.form/download/send/cancel, import.source/parse/confirm/row_update, legacy.apply,
  clarification.create/update/delete/link, attachment.upload/delete. Плюс `set_config('app.user_id', …, true)` в tx.
 
 ## 2. Статусы вопроса
@@ -131,7 +131,8 @@ withdrawn «Снят» (координатор, с причиной).
 - новая версия после отправки (sent|partial|answered): `POST /questions/{id}/versions {text,…}` → current_version+1, status → review.
 - close (автор, ответственный, коорд.): требует decision_text непустой ИЛИ acknowledged=true, иначе 422 QA_CLOSE_NEEDS_DECISION. reopen (коорд.): closed→answered|sent.
 - decision_text, acknowledged, accounted_in_calc(+note) — меняет любой участник в любом статусе (кроме withdrawn).
-- package send: вопросы пакета ready→sent. Подтверждение ответа: full → answered; partial → partial (answered не понижать).
+- ручной ответ заказчика (`POST …/questions/{qid}/answers`): любой участник; вопрос должен быть исходящим и не closed/withdrawn (иначе 422); draft|review|ready|sent|partial → answered (answered остаётся), row_version+1.
+- «не отправленный» исходящий вопрос = direction='outgoing' AND status IN ('draft','review','ready') (`repository.QAUnsentStatuses`): он кандидат пакета, допустим при формировании, и при `package send` все такие вопросы пакета → sent. Подтверждение ответа: full → answered; partial → partial (answered не понижать).
 Ошибки: 409 `QA_CONFLICT` (row_version не совпал) с телом `{error:{code,message}, current:<актуальная запись>}`; 409 `QA_LOCKED_IN_PACKAGE`; 422 валидация.
 
 ## 3. API (все под authMW; префикс /api/v1; `{number}` — номер тендера без версии, URL-декодируется, btrim; см. §0)
@@ -146,13 +147,14 @@ withdrawn «Снят» (координатор, с причиной).
 - POST /tender-qa/{number}/questions/{qid}/actions {action: submit|approve|return|withdraw|close|reopen, reason?, row_version*}
 - POST /tender-qa/{number}/questions/{qid}/versions {row_version*, text*, section?, doc_cipher?, doc_sheet?, basis?, external_note?}
 - PATCH /tender-qa/{number}/questions/{qid}/decision {row_version*, decision_text?, acknowledged?, accounted_in_calc?, accounted_note?}
+- POST /tender-qa/{number}/questions/{qid}/answers {text*} → 201 `{data: <QAAnswer как элемент answers[] карточки>}` — ответ заказчика вручную. Любой участник раздела. Запись как у импорта (tender_qa_answers + answer_questions следующей version_no с supersedes_answer_id), но без источника: `sources:[]` — по этому признаку ответ «вручную»; `kind:'full'`, `answer_date` — сегодня (МСК), `received_at`/`confirmed_at` — now(), `confirmed_by` — текущий пользователь. Журнал: `answer.manual` у вопроса. text — trim, не пусто, ≤ 32000 символов (422); вопрос заказчика, closed, withdrawn — 422; нет вопроса — 404. Вложения к ответу (`owner_type=answer`) добавляет любой участник; к строкам импорта (`import_row`) — только координатор.
 - GET/POST /tender-qa/{number}/clarifications ; PATCH/DELETE /tender-qa/{number}/clarifications/{cid} (row_version) ;
   PUT /tender-qa/{number}/clarifications/{cid}/links {links:[{question_id, answer_id?}]} ;
   POST /tender-qa/{number}/clarifications/{cid}/question {text*, …} → создаёт вопрос (draft) и связь.
 - POST /tender-qa/{number}/attachments (multipart: owner_type, owner_id, is_external, file ≤ 15 МБ, тело ≤ 16 МБ) ; GET /tender-qa/{number}/attachments/{aid} (Content-Disposition attachment, nosniff; inline только png/jpeg/gif/webp) ; DELETE (автор/коорд.)
 - GET  /tender-qa/{number}/users → [{id, full_name}] (для выбора ответственного)
 Пакеты (координатор):
-- GET  /tender-qa/{number}/packages ; GET /tender-qa/{number}/packages/candidates → готовые outgoing-вопросы (status ready, текущая версия не в живом пакете)
+- GET  /tender-qa/{number}/packages ; GET /tender-qa/{number}/packages/candidates → не отправленные outgoing-вопросы (status draft|review|ready, текущая версия не в живом пакете)
 - POST /tender-qa/{number}/packages {question_ids*[] (порядок = порядок на форме), include_notes?, include_attachments?} → формирует, хранит xlsx, status formed
 - GET  /tender-qa/{number}/packages/{pid} (+items) ; GET /tender-qa/{number}/packages/{pid}/file (те же байты, ETag=sha)
 - POST /tender-qa/{number}/packages/{pid}/send {row_version*, sent_date?, outgoing_ref?} ; POST …/cancel {row_version*, reason*} (только formed)
@@ -171,7 +173,7 @@ withdrawn «Снят» (координатор, с причиной).
 
 ### JSON пакетов и импорта (реализовано, главнее строк выше; всё в обёртке `{data: …}`, доступ — только координатор, иначе 403 QA_FORBIDDEN)
 - **Пакет** `QAPackage`: `{id, tender_number, number, public_id, status:'formed'|'sent'|'cancelled', is_legacy, template_version, include_notes, include_attachments, file_name, file_sha256, has_file, formed_at, formed_by, formed_by_name, sent_at, sent_by, sent_by_name, sent_date:'YYYY-MM-DD'|null, outgoing_ref, cancelled_at, cancelled_by, cancelled_by_name, cancel_reason, row_version, created_at, items_count, items:[{question_id, question_seq, question_status, form_no, external_id, version_no, active, text_snapshot, ref_snapshot, basis_snapshot, note_snapshot}]}`. Байты файла в JSON не уходят: `GET …/packages/{pid}/file`.
-- `GET …/packages/candidates` → массив вопросов того же вида, что список вопросов (`QAQuestionItem`). `POST …/packages` → 201 + пакет; `send`/`cancel` → 200 + пакет. Ошибки: 409 `QA_PACKAGE_CONFLICT` «Вопрос В-N уже в пакете №M», 409 `QA_CONFLICT` (+`current` = пакет), 409 `QA_INVALID_STATE`, 422 `QA_VALIDATION`. `send`: `sent_date` по умолчанию сегодня.
+- `GET …/packages/candidates` → массив вопросов того же вида, что список вопросов (`QAQuestionItem`). `POST …/packages` → 201 + пакет; `send`/`cancel` → 200 + пакет. Ошибки: 409 `QA_PACKAGE_CONFLICT` «Вопрос В-N уже в пакете №M», 409 `QA_CONFLICT` (+`current` = пакет), 409 `QA_INVALID_STATE`, 422 `QA_VALIDATION` (в т.ч. «Вопрос В-N уже отправлен или закрыт»). `send`: `sent_date` по умолчанию сегодня.
 - **Источник** `QASource` (без file_content): `{id, tender_number, kind:'xlsx'|'email', status:'draft'|'confirmed', file_name, file_sha256, sheet_name, header_row, column_map:{form_no,external_id,question,ref,answer}|null, package_id, package_number, email_from, email_subject, email_date, received_at, email_message_id, email_link, email_text (null в списке), row_version, created_at, created_by, created_by_name, rows_total, rows_pending, rows_confirmed}`. `rows_pending` — строки pending/deferred, кроме `empty`; источник `confirmed`, когда таких нет.
 - **Загрузка xlsx** `POST …/imports/xlsx` → 201 (повтор файла — 200, `duplicate:true`): `{source, duplicate, sheets:[{name, rows_preview:string[][], detected:{header_row, columns:{form_no,external_id,question,ref,answer}}}], detected_package_id|null, package_note}`; `columns` — индексы колонок 0-based, `-1` — нет. Чужой/отменённый public_id в файле игнорируется, причина — в `package_note`.
 - **Письмо** `POST …/imports/email {from?, subject?, email_date?, received_at?, link?(http/https), message_id?, text*, package_id?}` → 201 (повтор — 200): `{source, rows:[строка], package_note, duplicate}`. Даты: RFC 3339 или `YYYY-MM-DD[ HH:MM]`/`DD.MM.YYYY` (без зоны — МСК). Текст — только текст (≤ 100 000 символов); public_id `TH-P-…` ищется в тексте.

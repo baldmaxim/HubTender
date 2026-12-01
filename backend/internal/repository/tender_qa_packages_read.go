@@ -116,16 +116,16 @@ func (r *TenderQARepo) GetPackage(ctx context.Context, tenderNumber, packageID s
 	return qaPackage(ctx, r.pool, tenderNumber, packageID)
 }
 
-// PackageCandidates — готовые исходящие вопросы, текущая версия которых не в живом пакете.
+// PackageCandidates — не отправленные исходящие вопросы (QAUnsentStatuses), текущая версия которых не в живом пакете.
 func (r *TenderQARepo) PackageCandidates(ctx context.Context, tenderNumber string) ([]QAQuestionItem, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT q.id::text FROM public.tender_qa_questions q
-		WHERE q.tender_number = $1 AND q.direction = 'outgoing' AND q.status = 'ready'
+		WHERE q.tender_number = $1 AND q.direction = 'outgoing' AND q.status = ANY($2::text[])
 		  AND NOT EXISTS (
 		      SELECT 1 FROM public.tender_qa_package_items i
 		      JOIN public.tender_qa_question_versions v ON v.id = i.question_version_id
 		      WHERE i.question_id = q.id AND i.active AND v.version_no = q.current_version)
-		ORDER BY q.seq`, tenderNumber)
+		ORDER BY q.seq`, tenderNumber, QAUnsentStatuses)
 	if err != nil {
 		return nil, fmt.Errorf("tenderQA.PackageCandidates: %w", err)
 	}

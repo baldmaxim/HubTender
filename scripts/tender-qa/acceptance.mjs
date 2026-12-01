@@ -282,6 +282,9 @@ const scenario2 = async () => {
   check('2.12 второй пакет только с новым вопросом', pk2.status === 201 && items2.length === 1 && items2[0].question_id === q3.id, `status ${pk2.status}, items ${items2.length}, номер ${pk2.data?.number}`);
   const bad = await call('coord', 'POST', `${base(N)}/packages`, { question_ids: [q1.id] });
   check('2.13 отправленный вопрос в новый пакет → отказ 4xx', bad.status >= 400 && bad.status < 500, `status ${bad.status} ${bad.code}`);
+  const qd = await mkQuestion(N, 'ivanov', `Черновик для формы заказчика ${TS}`);
+  const cand3 = await call('coord', 'GET', `${base(N)}/packages/candidates`);
+  check('2.14 черновик (не отправленный исходящий) — кандидат пакета', (cand3.data || []).some((c) => c.id === qd.id && c.status === 'draft'), `candidates: ${(cand3.data || []).length}`);
 };
 
 // ================= Сценарий 3 =================
@@ -400,6 +403,13 @@ const scenario4 = async () => {
   const linked = (q1c.clarifications || []).find((c) => c.id === cl.data?.id || c.clarification_id === cl.data?.id);
   check('4.10 карточка вопроса показывает связанное уточнение', !!linked, linked ? `answer_id=${linked.answer_id ?? '—'}` : `clarifications: ${short(q1c.clarifications)}`);
   check('4.10b связь указывает на ответ версии 2', !linked || !linked.answer_id || linked.answer_id === ans2?.id, `answer_id ${linked?.answer_id}`);
+
+  // ручной ответ заказчика: любой участник (не координатор) вносит ответ к вопросу
+  const ma = await call('ivanov', 'POST', `${base(N)}/questions/${ctx.q3.id}/answers`, { text: `Гидроизоляция парапетов обязательна ${TS}` });
+  const q3m = await getQ(N, ctx.q3.id);
+  check('4.10c ручной ответ участника → 201, вопрос answered, ответ в карточке', ma.status === 201 && q3m.status === 'answered' && (q3m.answers || []).some((a) => a.id === ma.data?.id && a.version_no === 1 && (a.sources || []).length === 0), `status ${ma.status}, вопрос ${q3m.status} ${ma.status >= 300 ? short(ma.json) : ''}`);
+  const me = await call('ivanov', 'POST', `${base(N)}/questions/${ctx.q3.id}/answers`, { text: '   ' });
+  check('4.10d ручной ответ с пустым текстом → 422', me.status === 422, `status ${me.status} ${me.code}`);
 
   const cx = await act(N, ctx.q1.id, 'close', 'coord');
   const q1d = await getQ(N, ctx.q1.id);

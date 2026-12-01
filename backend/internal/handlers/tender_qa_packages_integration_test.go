@@ -20,30 +20,31 @@ func TestTenderQAIntegration_PackageLifecycle(t *testing.T) {
 	f := newQAFixture(t)
 	q1 := f.readyQuestion(f.number, "Уточните марку бетона фундаментной плиты", map[string]any{"section": "КР", "doc_cipher": "ШИФР-1", "external_note": "Пояснение для заказчика"})
 	q2 := f.readyQuestion(f.number, "Укажите толщину утеплителя кровли", nil)
-	draft := f.createQuestion(f.alice, f.number, "Черновик не в пакет", nil)
+	draft := f.createQuestion(f.alice, f.number, "Черновик тоже уходит в пакет", nil)
 	incoming := f.createQuestion(f.alice, f.number, "Вопрос заказчика", map[string]any{"direction": "incoming"})
-	_ = draft
+	withdrawn := f.createQuestion(f.alice, f.number, "Снятый вопрос", nil)
+	f.action(f.coord, f.number, withdrawn.ID, "withdraw", "не нужен", withdrawn.RowVersion).want(t, http.StatusOK)
 
-	// Кандидаты: только ready + outgoing.
+	// Кандидаты: outgoing в draft/review/ready, по порядку номеров.
 	var cands []repository.QAQuestionItem
 	resp := f.do(f.coord, http.MethodGet, f.base(f.number)+"/packages/candidates", nil)
 	resp.want(t, http.StatusOK)
 	resp.data(t, &cands)
-	if len(cands) != 2 || cands[0].ID != q1.ID || cands[1].ID != q2.ID {
+	if len(cands) != 3 || cands[0].ID != q1.ID || cands[1].ID != q2.ID || cands[2].ID != draft.ID {
 		t.Fatalf("кандидаты: %+v", cands)
 	}
 
-	// Вопрос не в статусе ready, вопрос заказчика и чужой тендер — 422.
-	f.formPackage(f.coord, f.number, []string{draft.ID}, false, false).want(t, http.StatusUnprocessableEntity)
+	// Снятый вопрос, вопрос заказчика, чужой тендер и пустой список — 422.
+	f.formPackage(f.coord, f.number, []string{withdrawn.ID}, false, false).want(t, http.StatusUnprocessableEntity)
 	f.formPackage(f.coord, f.number, []string{incoming.ID}, false, false).want(t, http.StatusUnprocessableEntity)
 	foreign := f.readyQuestion(f.otherNum, "Вопрос другого тендера", nil)
 	f.formPackage(f.coord, f.number, []string{foreign.ID}, false, false).want(t, http.StatusUnprocessableEntity)
 	f.formPackage(f.coord, f.number, []string{}, false, false).want(t, http.StatusUnprocessableEntity)
 
 	// Формирование: порядок на форме = порядок question_ids.
-	pkg := f.mustPackage(f.number, []string{q2.ID, q1.ID}, true, false)
+	pkg := f.mustPackage(f.number, []string{q2.ID, q1.ID, draft.ID}, true, false)
 	if pkg.Status != "formed" || pkg.Number != 1 || !regexp.MustCompile(`^TH-P-[A-Z0-9]{8}$`).MatchString(pkg.PublicID) ||
-		len(pkg.Items) != 2 || pkg.Items[0].QuestionID != q2.ID || pkg.Items[0].FormNo != 1 || pkg.Items[1].FormNo != 2 {
+		len(pkg.Items) != 3 || pkg.Items[0].QuestionID != q2.ID || pkg.Items[0].FormNo != 1 || pkg.Items[1].FormNo != 2 {
 		t.Fatalf("пакет: %+v", pkg)
 	}
 	if !regexp.MustCompile(`^TH-[A-Z2-7]{8}$`).MatchString(pkg.Items[0].ExternalID) || pkg.Items[1].NoteSnapshot == nil {
@@ -92,7 +93,7 @@ func TestTenderQAIntegration_PackageLifecycle(t *testing.T) {
 		t.Fatalf("конфликт: %s %s", c, resp.Body.String())
 	}
 
-	// Отправка: устаревший row_version — 409 QA_CONFLICT с current; затем успех, вопросы ready → sent.
+	// Отправка: устаревший row_version — 409 QA_CONFLICT с current; затем успех, вопросы draft/ready → sent.
 	resp = f.do(f.coord, http.MethodPost, f.base(f.number)+"/packages/"+pkg.ID+"/send", map[string]any{"row_version": pkg.RowVersion + 5})
 	resp.want(t, http.StatusConflict)
 	if resp.code(t) != "QA_CONFLICT" || !strings.Contains(resp.Body.String(), `"current"`) {
@@ -106,8 +107,12 @@ func TestTenderQAIntegration_PackageLifecycle(t *testing.T) {
 	if sent.Status != "sent" || sent.SentDate == nil || *sent.SentDate != "2026-11-20" || sent.OutgoingRef == nil || sent.RowVersion != pkg.RowVersion+1 {
 		t.Fatalf("после отправки: %+v", sent)
 	}
-	if f.questionStatus(f.number, q1.ID) != "sent" || f.questionStatus(f.number, q2.ID) != "sent" {
+	if f.questionStatus(f.number, q1.ID) != "sent" || f.questionStatus(f.number, q2.ID) != "sent" ||
+		f.questionStatus(f.number, draft.ID) != "sent" {
 		t.Fatal("вопросы пакета не стали sent")
+	}
+	if f.questionStatus(f.number, withdrawn.ID) != "withdrawn" {
+		t.Fatal("снятый вопрос не должен меняться")
 	}
 	f.sendPackage(f.number, sent).want(t, http.StatusConflict)
 	f.do(f.coord, http.MethodPost, f.base(f.number)+"/packages/"+sent.ID+"/cancel",
@@ -152,7 +157,7 @@ func TestTenderQAIntegration_PackageLifecycle(t *testing.T) {
 	resp = f.do(f.coord, http.MethodGet, f.base(f.number)+"/packages", nil)
 	resp.want(t, http.StatusOK)
 	resp.data(t, &list)
-	if len(list) != 3 || list[0].ItemsCount != 2 || strings.Contains(resp.Body.String(), "file_content") {
+	if len(list) != 3 || list[0].ItemsCount != 3 || strings.Contains(resp.Body.String(), "file_content") {
 		t.Fatalf("список пакетов: %d", len(list))
 	}
 	f.do(f.coord, http.MethodGet, f.base(f.number)+"/packages/"+f.v1, nil).want(t, http.StatusNotFound)
@@ -164,6 +169,36 @@ func TestTenderQAIntegration_PackageLifecycle(t *testing.T) {
 			t.Errorf("нет записи журнала %s", action)
 		}
 	}
+}
+
+func TestTenderQAIntegration_PackageCandidatesByStatus(t *testing.T) {
+	f := newQAFixture(t)
+	draft := f.createQuestion(f.alice, f.number, "Черновик", nil)
+	review := f.createQuestion(f.alice, f.number, "На проверке", map[string]any{"submit": true})
+	ready := f.readyQuestion(f.number, "Готов", nil)
+	var others []repository.QAQuestionItem
+	for _, st := range []string{"sent", "partial", "answered", "closed", "withdrawn"} {
+		q := f.createQuestion(f.alice, f.number, "Вопрос "+st, nil)
+		f.exec(`UPDATE public.tender_qa_questions SET status = $2 WHERE id = $1::uuid`, q.ID, st)
+		others = append(others, q)
+	}
+	incoming := f.createQuestion(f.alice, f.number, "Вопрос заказчика", map[string]any{"direction": "incoming"})
+
+	var cands []repository.QAQuestionItem
+	resp := f.do(f.coord, http.MethodGet, f.base(f.number)+"/packages/candidates", nil)
+	resp.want(t, http.StatusOK)
+	resp.data(t, &cands)
+	if len(cands) != 3 || cands[0].ID != draft.ID || cands[1].ID != review.ID || cands[2].ID != ready.ID {
+		t.Fatalf("кандидаты: %+v", cands)
+	}
+	for _, q := range append(others, incoming) {
+		resp := f.formPackage(f.coord, f.number, []string{q.ID}, false, false)
+		resp.want(t, http.StatusUnprocessableEntity)
+	}
+	if !strings.Contains(f.formPackage(f.coord, f.number, []string{others[0].ID}, false, false).Body.String(), "уже отправлен или закрыт") {
+		t.Fatal("нет сообщения «уже отправлен или закрыт»")
+	}
+	f.mustPackage(f.number, []string{draft.ID, review.ID, ready.ID}, false, false)
 }
 
 func TestTenderQAIntegration_PackageConcurrentFormOneWins(t *testing.T) {

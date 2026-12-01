@@ -11,8 +11,6 @@ import { useTenderQaClarifications } from './hooks/useTenderQaClarifications';
 import { useTenderQaQuestions } from './hooks/useTenderQaQuestions';
 import { useTenderQaUsers } from './hooks/useTenderQaUsers';
 import { QaMasterDetail } from './QaMasterDetail';
-import { QuestionPanel } from './QuestionPanel';
-import { QuestionQuickAdd } from './QuestionQuickAdd';
 import { QuestionsView } from './QuestionsView';
 import type { IQaSectionContext, ITenderQaSectionProps, TQaSegment } from './qaSectionTypes';
 import { QA_NO_ACCESS_TEXT, SECTION_SUGGESTIONS } from './statusMeta';
@@ -23,8 +21,9 @@ import pageStyles from './qaPage.module.css';
 const SPLIT_MIN_WIDTH = 1040;
 
 /**
- * Корень раздела «Вопросы и уточнения» — страница /tender-qa. Занимает всю высоту родителя;
- * список и карточка прокручиваются независимо (QaMasterDetail), никаких Drawer.
+ * Корень раздела «Вопросы и уточнения» — страница /tender-qa. Занимает всю высоту родителя.
+ * «Вопросы» — список на всю ширину с раскрытием строки (Drawer «Подробнее» — для редкого);
+ * «Уточнения по ТЗ» — список и карточка рядом (QaMasterDetail).
  */
 export const TenderQaSection: FC<ITenderQaSectionProps> = ({
   registryId,
@@ -33,6 +32,7 @@ export const TenderQaSection: FC<ITenderQaSectionProps> = ({
   segment,
   onSegmentChange,
   renderToolbarActions,
+  renderQuestionsTools,
   extraSegments,
 }) => {
   const cssVars = useQaCssVars();
@@ -60,7 +60,6 @@ export const TenderQaSection: FC<ITenderQaSectionProps> = ({
   const clarifications = useTenderQaClarifications(allowed);
   const users = useTenderQaUsers(allowed);
 
-  const [openQuestionId, setOpenQuestionId] = useState<string | null>(null);
   const [openClarificationId, setOpenClarificationId] = useState<string | null>(null);
 
   const questionItems = useMemo(() => questions.data ?? [], [questions.data]);
@@ -147,11 +146,8 @@ export const TenderQaSection: FC<ITenderQaSectionProps> = ({
   const activeExtra = extras.find((s) => s.key === segment);
   const activeSegment = segment === 'clarifications' || activeExtra ? segment : 'questions';
   const openClarification = clarificationItems.find((c) => c.id === openClarificationId) ?? null;
-  // Узкий экран, карточка вместо списка: шапку раздела прячем — карточке нужна вся высота.
-  const cardOpen =
-    !split &&
-    ((activeSegment === 'questions' && openQuestionId !== null) ||
-      (activeSegment === 'clarifications' && openClarification !== null));
+  // Узкий экран, карточка уточнения вместо списка: шапку раздела прячем — карточке нужна вся высота.
+  const cardOpen = !split && activeSegment === 'clarifications' && openClarification !== null;
   const hiddenWhenCard = cardOpen ? pageStyles.paneHidden : '';
   const reloadAll = async () => {
     await Promise.all([questions.reload(), clarifications.reload()]);
@@ -176,7 +172,7 @@ export const TenderQaSection: FC<ITenderQaSectionProps> = ({
             options={segmentOptions}
           />
         </div>
-        {me.is_coordinator && renderToolbarActions ? (
+        {me.is_coordinator && renderToolbarActions && !(activeSegment === 'questions' && renderQuestionsTools) ? (
           <div className={styles.toolbarActions}>{renderToolbarActions(ctx)}</div>
         ) : null}
       </div>
@@ -188,43 +184,23 @@ export const TenderQaSection: FC<ITenderQaSectionProps> = ({
               <Spin />
             </div>
           ) : (
-            <QaMasterDetail
-              split={split}
-              hasDetail={openQuestionId !== null}
-              placeholder="Выберите вопрос в списке"
-              list={
-                <QuestionsView
-                  items={questionItems}
-                  loading={questions.loading}
-                  error={questions.error}
-                  onOpen={setOpenQuestionId}
-                  selectedId={openQuestionId}
-                  compact={split}
-                  addRow={
-                    <QuestionQuickAdd
-                      tenderNumber={tenderNumber}
-                      users={userItems}
-                      sections={sectionNames}
-                      onCreated={() => void questions.reload()}
-                    />
-                  }
-                />
-              }
-              detail={
-                openQuestionId ? (
-                  <QuestionPanel
-                    key={openQuestionId}
-                    tenderNumber={tenderNumber}
-                    questionId={openQuestionId}
-                    me={me}
-                    users={userItems}
-                    questions={questionItems}
-                    onBack={split ? null : () => setOpenQuestionId(null)}
-                    onChanged={() => void questions.reload()}
-                  />
-                ) : null
-              }
-            />
+            <div className={pageStyles.singlePane}>
+              <QuestionsView
+                tenderNumber={tenderNumber}
+                me={me}
+                users={userItems}
+                sections={sectionNames}
+                items={questionItems}
+                loading={questions.loading}
+                error={questions.error}
+                onReload={questions.reload}
+                renderTools={
+                  me.is_coordinator && renderQuestionsTools
+                    ? (extraItems, isMobile) => renderQuestionsTools(ctx, extraItems, isMobile)
+                    : undefined
+                }
+              />
+            </div>
           )
         ) : null}
 
