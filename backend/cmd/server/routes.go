@@ -450,6 +450,9 @@ func newRouter(
 		// Вопросы и уточнения по тендеру (доступ проверяет сервис).
 		d.tenderQAH.Register(r)
 
+		// КП тендера: файлы коммерческих предложений (доступ — как у «Вопросов»).
+		d.tenderKPH.Register(r)
+
 		// Этап 2.5: AI-администрирование OpenRouter — настоящий server-side
 		// role-гейт (RequireRoles), не только frontend page-ACL. Non-admin
 		// получает 403 на все /api/v1/admin/ai/*.

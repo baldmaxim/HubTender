@@ -23,6 +23,7 @@ const (
 	AreaObjectDocuments   = "object-documents"
 	AreaObjectPhotos      = "object-photos"
 	AreaObjectPhotoThumbs = "object-photo-thumbs"
+	AreaKPFiles           = "kp-files"
 )
 
 const (

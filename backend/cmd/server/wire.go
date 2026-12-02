@@ -81,6 +81,7 @@ type deps struct {
 	notificationsH      *handlers.NotificationsHandler
 	tenderRegistryH     *handlers.TenderRegistryHandler
 	tenderQAH           *handlers.TenderQAHandler
+	tenderKPH           *handlers.TenderKPHandler
 	registryBotH        *handlers.TenderRegistryBotHandler
 	registryExportH     *handlers.TenderRegistryExportHandler
 	verifBotH           *handlers.VerificationBotHandler
@@ -177,6 +178,9 @@ func buildDeps(
 	constructionObjectPhotosRepo.SetFileStore(fileStore)
 	constructionObjectDocumentsRepo.SetFileStore(fileStore)
 	tenderQARepo.SetFileStore(fileStore)
+	tenderKPRepo := repository.NewTenderKPRepo(pool)
+	tenderKPRepo.SetFileStore(fileStore)
+	tenderQASvc := services.NewTenderQAService(tenderQARepo)
 	pageViewsRepo := repository.NewPageViewsRepo(pool)
 	userAdminRepo := repository.NewUserAdminRepo(pool)
 	markupRepo := repository.NewMarkupRepo(pool)
@@ -543,7 +547,8 @@ func buildDeps(
 		positionFiltersH:  handlers.NewPositionFiltersHandler(positionFiltersSvc),
 		notificationsH:    handlers.NewNotificationsHandler(notificationsSvc),
 		tenderRegistryH:   handlers.NewTenderRegistryHandler(tenderRegistrySvc),
-		tenderQAH:         handlers.NewTenderQAHandler(services.NewTenderQAService(tenderQARepo)),
+		tenderQAH:         handlers.NewTenderQAHandler(tenderQASvc),
+		tenderKPH:         handlers.NewTenderKPHandler(services.NewTenderKPService(tenderQASvc, tenderKPRepo)),
 		registryExportH:   handlers.NewTenderRegistryExportHandler(tenderRegistrySvc),
 		registryBotH: handlers.NewTenderRegistryBotHandler(services.NewTenderRegistryBotService(
 			repository.NewTenderRegistryBotRepo(pool), cfg.AppBaseURL)),

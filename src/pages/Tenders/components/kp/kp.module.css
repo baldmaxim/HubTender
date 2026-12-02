@@ -1,0 +1,273 @@
+/* Вкладка «КП» карточки тендера. Цвета — через --qa-* (см. qa/qaCssVars.ts), задаются на корне и в теле окна загрузки.
+   Mobile-first: базовые стили под 360 px, дальше min-width. */
+
+.tab {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  color: var(--qa-text);
+}
+
+.toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.search {
+  min-width: 0;
+}
+
+.btn {
+  min-height: 44px;
+}
+
+.counter {
+  color: var(--qa-muted);
+  font-size: 13px;
+}
+
+.alert {
+  margin-bottom: 4px;
+}
+
+.collapse {
+  min-width: 0;
+}
+
+.collapse :global(.ant-collapse-header) {
+  min-height: 44px;
+  align-items: center !important;
+}
+
+.collapse :global(.ant-collapse-content-box) {
+  padding: 0 !important;
+}
+
+.groupHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.groupTitle {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.groupCount {
+  flex: none;
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--qa-fill-strong);
+  color: var(--qa-muted);
+  font-size: 12px;
+  line-height: 22px;
+  text-align: center;
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--qa-border);
+}
+
+.fileIcon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 44px;
+  font-size: 20px;
+}
+
+.iconPdf {
+  color: var(--qa-danger);
+}
+
+.iconExcel {
+  color: var(--qa-success);
+}
+
+.iconWord {
+  color: var(--qa-accent);
+}
+
+.iconMuted {
+  color: var(--qa-muted);
+}
+
+.rowMain {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.fileName {
+  display: block;
+  max-width: 100%;
+  margin: 0;
+  padding: 12px 0 2px;
+  border: 0;
+  background: none;
+  color: var(--qa-accent);
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.fileName:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.fileName:disabled {
+  color: var(--qa-muted);
+  cursor: progress;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  padding-bottom: 4px;
+  color: var(--qa-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.deleteBtn {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+
+/* Окно загрузки */
+.modalRoot :global(.ant-modal) {
+  max-width: calc(100vw - 16px);
+  margin: 8px auto;
+}
+
+.uploadBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: calc(100dvh - 220px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--qa-text);
+}
+
+.fieldLabel {
+  color: var(--qa-muted);
+  font-size: 13px;
+}
+
+.folderInput {
+  width: 100%;
+}
+
+.dragger {
+  margin-top: 4px;
+}
+
+.modalFooter {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.queue {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.queueItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--qa-border);
+}
+
+.queueMain {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.queueName {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.queueMeta {
+  display: block;
+  color: var(--qa-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.queueRemove {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+
+.okIcon {
+  color: var(--qa-success);
+}
+
+.errIcon {
+  color: var(--qa-danger);
+}
+
+/* iOS/Android зумят форму при фокусе в поле со шрифтом < 16px. У allowClear шрифт наследуется
+   от обёртки .ant-input-affix-wrapper — ставим и ей. */
+.tab :global(.ant-input-affix-wrapper),
+.tab :global(.ant-input),
+.uploadBody :global(.ant-input-affix-wrapper),
+.uploadBody :global(.ant-input),
+.uploadBody :global(.ant-select-selection-search-input),
+.uploadBody :global(.ant-select) {
+  font-size: 16px;
+}
+
+.search,
+.search :global(.ant-input-affix-wrapper),
+.folderInput :global(.ant-select-selector) {
+  min-height: 44px;
+}
+
+.search :global(.ant-input-clear-icon),
+.folderInput :global(.ant-select-clear) {
+  font-size: 16px;
+}
+
+@media (min-width: 768px) {
+  .toolbar {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .search {
+    flex: 1 1 auto;
+  }
+
+  .meta {
+    margin-top: -10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fileName {
+    transition: none;
+  }
+}

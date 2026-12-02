@@ -1149,3 +1149,13 @@ ALTER TABLE public.tender_bsm_items ADD CONSTRAINT tender_bsm_items_name_not_bla
     CHECK (btrim(name) <> '');
 ALTER TABLE public.tender_bsm_items ADD CONSTRAINT tender_bsm_items_seed_uniq
     UNIQUE (tender_id, seed_key);
+
+-- tender_kp_files
+ALTER TABLE public.tender_kp_files ADD CONSTRAINT tender_kp_files_pkey
+    PRIMARY KEY (id);
+ALTER TABLE public.tender_kp_files ADD CONSTRAINT tender_kp_files_origin_check
+    CHECK (origin IN ('portal', 'gdrive'));
+CREATE UNIQUE INDEX IF NOT EXISTS tender_kp_files_name_uq
+    ON public.tender_kp_files (btrim(tender_number), folder, lower(file_name));
+CREATE INDEX IF NOT EXISTS tender_kp_files_tender_idx
+    ON public.tender_kp_files (btrim(tender_number));

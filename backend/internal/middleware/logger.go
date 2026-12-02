@@ -35,6 +35,10 @@ func (rw *responseWriter) Write(b []byte) (int, error) {
 	return rw.ResponseWriter.Write(b)
 }
 
+// Unwrap lets http.ResponseController reach the underlying writer
+// (per-request read/write deadlines for large file uploads and downloads).
+func (rw *responseWriter) Unwrap() http.ResponseWriter { return rw.ResponseWriter }
+
 // Hijack delegates to the underlying ResponseWriter so WebSocket upgrades work
 // when this wrapper sits in the middleware chain. Returns an error if the
 // underlying writer does not support hijacking.

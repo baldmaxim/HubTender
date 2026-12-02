@@ -23,6 +23,7 @@ import { SENT_STATUS_VALUE } from '../utils/tenderMonitorDraft';
 import { useTenderMonitorEdit } from '../hooks/useTenderMonitorEdit';
 import { TenderMonitorInfo } from './TenderMonitorInfo';
 import { TenderQaSummary } from './qa/TenderQaSummary';
+import { TenderKpTab } from './kp/TenderKpTab';
 import {
   ChronologyEditor,
   PackageEditor,
@@ -32,7 +33,7 @@ import {
 
 const { Text } = Typography;
 
-export type ModalTab = 'info' | 'timeline' | 'package' | 'qa';
+export type ModalTab = 'info' | 'timeline' | 'package' | 'qa' | 'kp';
 
 interface TenderMonitorModalProps {
   open: boolean;
@@ -67,10 +68,12 @@ export const TenderMonitorModal: React.FC<TenderMonitorModalProps> = ({
   const [animateMode, setAnimateMode] = useState(false);
   // «Вопросы» монтируются при первом открытии вкладки (для этого тендера) и не участвуют в черновике.
   const [qaMountedFor, setQaMountedFor] = useState<string | null>(null);
+  // «КП» — так же: грузятся при первом открытии вкладки.
+  const [kpMountedFor, setKpMountedFor] = useState<string | null>(null);
   const edit = useTenderMonitorEdit({ tender, open, statuses, onUpdate });
   const { draft, editing } = edit;
 
-  const modalTabKeys: ModalTab[] = ['info', 'timeline', 'package', 'qa'];
+  const modalTabKeys: ModalTab[] = ['info', 'timeline', 'package', 'qa', 'kp'];
   const goToTabOffset = (delta: number) => {
     const index = modalTabKeys.indexOf(activeTab);
     // Циклический переход по вкладкам модалки (последняя↔первая в обе стороны).
@@ -93,6 +96,8 @@ export const TenderMonitorModal: React.FC<TenderMonitorModalProps> = ({
   useEffect(() => {
     if (!open) setQaMountedFor(null);
     else if (activeTab === 'qa' && tender) setQaMountedFor(tender.id);
+    if (!open) setKpMountedFor(null);
+    else if (activeTab === 'kp' && tender) setKpMountedFor(tender.id);
   }, [open, activeTab, tender]);
 
   const chronologyItems = useMemo(() => (tender ? getChronologyItems(tender) : []), [tender]);
@@ -240,7 +245,7 @@ export const TenderMonitorModal: React.FC<TenderMonitorModalProps> = ({
                     Позвонить
                   </button>
                 ) : null}
-                {!readOnly && activeTab !== 'qa' ? (
+                {!readOnly && activeTab !== 'qa' && activeTab !== 'kp' ? (
                   <button type="button" className="tm-btn" onClick={startEdit}>
                     <EditOutlined aria-hidden />
                     Редактировать
@@ -260,6 +265,7 @@ export const TenderMonitorModal: React.FC<TenderMonitorModalProps> = ({
             { key: 'timeline' as const, label: 'Хронология', count: chronologyItems.length },
             { key: 'package' as const, label: 'Тендерный пакет', count: packageItems.length },
             { key: 'qa' as const, label: 'Вопросы', count: null },
+            { key: 'kp' as const, label: 'КП', count: null },
           ].map((tab) => (
             <button
               key={tab.key}
@@ -275,15 +281,15 @@ export const TenderMonitorModal: React.FC<TenderMonitorModalProps> = ({
         </div>
 
         <div
-          {...(isPhoneDevice && activeTab !== 'qa' ? contentSwipe : {})}
-          style={{ paddingTop: 14, ...(isPhoneDevice && activeTab !== 'qa' ? { touchAction: 'pan-y' as const } : {}) }}
+          {...(isPhoneDevice && activeTab !== 'qa' && activeTab !== 'kp' ? contentSwipe : {})}
+          style={{ paddingTop: 14, ...(isPhoneDevice && activeTab !== 'qa' && activeTab !== 'kp' ? { touchAction: 'pan-y' as const } : {}) }}
         >
           {/* Все три панели рендерятся всегда и накладываются в одну grid-ячейку:
               высота окна = самой высокой (Информация), активная видна и прижата к верху — окно не «прыгает». */}
           <div
             key={editing ? 'edit' : 'view'}
             className={animateMode ? 'tm-view-enter' : undefined}
-            style={{ display: activeTab === 'qa' ? 'none' : 'grid', gridTemplateColumns: '1fr', alignItems: 'start' }}
+            style={{ display: activeTab === 'qa' || activeTab === 'kp' ? 'none' : 'grid', gridTemplateColumns: '1fr', alignItems: 'start' }}
           >
             <div className={panelClassName('info')} style={panelStyle('info')}>
               <TenderMonitorInfo
@@ -319,6 +325,11 @@ export const TenderMonitorModal: React.FC<TenderMonitorModalProps> = ({
           {qaMountedFor === tender.id ? (
             <div style={activeTab === 'qa' ? undefined : { display: 'none' }}>
               <TenderQaSummary registryId={tender.id} onOpen={openQaPage} />
+            </div>
+          ) : null}
+          {kpMountedFor === tender.id ? (
+            <div style={activeTab === 'kp' ? undefined : { display: 'none' }}>
+              <TenderKpTab tenderNumber={tender.tender_number?.trim() || null} />
             </div>
           ) : null}
         </div>

@@ -1605,3 +1605,27 @@ COMMENT ON TABLE public.tender_bsm_items IS 'БСМ: базовая стоимо
 COMMENT ON COLUMN public.tender_bsm_items.seed_key IS 'Ключ посева из расчёта (материал|затрата|ед.|цена в копейках); NULL — строка добавлена вручную';
 COMMENT ON COLUMN public.tender_bsm_items.deleted_at IS 'Мягкое удаление: повторный посев не возвращает удалённое';
 COMMENT ON COLUMN public.tender_bsm_items.usage_count IS 'Число строк расчёта в группе; 0 у ручных и у выпавших из расчёта';
+
+-- КП тендера: файлы коммерческих предложений (см. incremental/2026_12_tender_kp_files.sql).
+CREATE TABLE IF NOT EXISTS public.tender_kp_files (
+    id uuid NOT NULL DEFAULT gen_random_uuid(),
+    tender_number text NOT NULL,
+    folder text NOT NULL DEFAULT '',
+    file_name text NOT NULL,
+    mime text NOT NULL DEFAULT 'application/octet-stream',
+    size_bytes bigint NOT NULL,
+    sha256 text NOT NULL,
+    storage_key text NOT NULL,
+    origin text NOT NULL DEFAULT 'portal',
+    source_path text,
+    source_modified_at timestamp with time zone,
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
+    created_by uuid
+);
+COMMENT ON TABLE public.tender_kp_files IS 'КП тендера: файлы коммерческих предложений (содержимое в S3, область kp-files)';
+COMMENT ON COLUMN public.tender_kp_files.tender_number IS 'Номер тендера без версии (btrim), без FK';
+COMMENT ON COLUMN public.tender_kp_files.folder IS 'Раздел: путь внутри «002 Папка для загрузки КП» через «/»; пусто — корень';
+COMMENT ON COLUMN public.tender_kp_files.origin IS 'portal — загружено в портал; gdrive — перенос с Google Диска';
+COMMENT ON COLUMN public.tender_kp_files.source_path IS 'Путь на Google Диске (перенос)';
+COMMENT ON COLUMN public.tender_kp_files.source_modified_at IS 'Дата изменения на Google Диске (перенос)';
+COMMENT ON COLUMN public.tender_kp_files.created_by IS 'NULL у перенесённых с Google Диска';
