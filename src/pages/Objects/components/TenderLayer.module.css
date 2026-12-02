@@ -1,0 +1,129 @@
+/* Слой тендеров на карте. Цвета — переменные --obj-tender* (см. utils/cssVars.ts). */
+
+/* ── Пины: заливка тела капли (форма и значок — из ObjectsMap.module.css) ── */
+.bodyTender {
+  fill: var(--obj-tender);
+}
+
+.bodyWon {
+  fill: var(--obj-tender-won);
+}
+
+/* ── Кластер тендеров: сплошное кольцо, в центре число ── */
+.clusterIcon {
+  background: none;
+  border: 0;
+  outline: none;
+}
+
+.cluster {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 4px;
+  background: var(--obj-tender);
+  border-radius: 50%;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 35%);
+}
+
+.clusterCount {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--obj-text);
+  background: var(--obj-bg-elevated);
+  border-radius: 50%;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Попап (плитка и чип — свои: порядок подключения модулей не гарантирован) ── */
+.tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  color: var(--obj-text);
+  border: 1px solid transparent;
+  border-radius: 10px;
+}
+
+.tileTender {
+  background: var(--obj-tender-bg);
+  border-color: var(--obj-tender-border);
+}
+
+.tileWon {
+  background: var(--obj-tender-won-bg);
+  border-color: var(--obj-tender-won-border);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 1px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--obj-text);
+  border: 1px solid transparent;
+  border-radius: 999px;
+}
+
+.chipText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.chipTender {
+  background: var(--obj-tender-bg);
+  border-color: var(--obj-tender-border);
+}
+
+.chipTender .dot {
+  background: var(--obj-tender);
+}
+
+.chipWon {
+  background: var(--obj-tender-won-bg);
+  border-color: var(--obj-tender-won-border);
+}
+
+.chipWon .dot {
+  background: var(--obj-tender-won);
+}
+
+.dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+/* ── Легенда: отдельная строка, на телефоне не скрывается ── */
+.legendTenders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.legendDot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.dotTender {
+  background: var(--obj-tender);
+}
+
+.dotWon {
+  background: var(--obj-tender-won);
+}

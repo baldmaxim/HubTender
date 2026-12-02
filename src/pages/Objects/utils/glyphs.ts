@@ -1,6 +1,6 @@
 import type { ObjectKind } from './objectKind';
 
-export type GlyphName = ObjectKind | 'pin' | 'briefcase' | 'calendar' | 'file' | 'mapOff';
+export type GlyphName = ObjectKind | 'pin' | 'briefcase' | 'calendar' | 'file' | 'mapOff' | 'tender';
 
 /** Контуры значков 24×24 (рисуются штрихом currentColor). */
 export const GLYPH_PATHS: Record<GlyphName, readonly string[]> = {
@@ -49,6 +49,8 @@ export const GLYPH_PATHS: Record<GlyphName, readonly string[]> = {
   ],
   // Договор.
   file: ['M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V8z', 'M14 3v5h5', 'M9 13h6M9 17h6'],
+  // Тендер: флажок на древке.
+  tender: ['M5 21V4', 'M5 4h12l-2 4 2 4H5'],
   mapOff: ['M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0z', 'M3 3l18 18'],
 };
 

@@ -48,6 +48,18 @@
   gap: 6px;
 }
 
+/* Переключатель слоя тендеров: включённый — в цвете тендеров. */
+.tendersToggle {
+  flex: 1 1 100%;
+}
+
+.tendersToggleOn,
+.tendersToggleOn:not(:disabled):hover {
+  color: var(--obj-tender);
+  background: var(--obj-tender-bg);
+  border-color: var(--obj-tender);
+}
+
 .search {
   flex: 1 1 100%;
   min-width: 0;
@@ -282,6 +294,10 @@
 
   .customer {
     flex: 0 1 220px;
+  }
+
+  .tendersToggle {
+    flex: none;
   }
 
   .search {

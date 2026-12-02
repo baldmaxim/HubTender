@@ -3,6 +3,7 @@ import { Popover, Modal } from 'antd';
 import { EnvironmentFilled, FileTextOutlined, FolderOutlined } from '@ant-design/icons';
 import { useIsMobile } from '../../../hooks/useIsMobile';
 import type { TenderRegistryWithRelations } from '../../../lib/types';
+import { parseCoordinates } from '../../../utils/parseCoordinates';
 import {
   formatDate,
   getCallBadgeStyle,
@@ -12,27 +13,6 @@ import {
   getTenderPackageBadgeStyle,
 } from '../utils/tenderMonitor';
 import type { TenderMonitorPalette } from '../utils/tenderMonitorTheme';
-
-function parseCoordinates(value?: string | null): { lat: number; lon: number } | null {
-  if (!value) {
-    return null;
-  }
-
-  const parts = value.match(/-?\d+(?:[.,]\d+)?/g) || [];
-
-  if (parts.length < 2) {
-    return null;
-  }
-
-  const lat = Number(parts[0]!.replace(',', '.'));
-  const lon = Number(parts[1]!.replace(',', '.'));
-
-  if (Number.isNaN(lat) || Number.isNaN(lon)) {
-    return null;
-  }
-
-  return { lat, lon };
-}
 
 function getMapWidgetUrl(tender: TenderRegistryWithRelations): string | null {
   const coords = parseCoordinates(tender.object_coordinates);

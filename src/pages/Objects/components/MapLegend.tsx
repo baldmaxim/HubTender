@@ -4,14 +4,18 @@ import type { ObjectKind } from '../utils/objectKind';
 import { STATUS_LABELS } from '../utils/status';
 import { Glyph } from './Glyph';
 import styles from './ObjectsMap.module.css';
+import tenderStyles from './TenderLayer.module.css';
 
 interface IMapLegendProps {
   /** Типы, которые есть на карте (в порядке легенды). */
   kinds: readonly ObjectKind[];
+  /** На карте есть тендеры / выигранные тендеры. */
+  hasTenders: boolean;
+  hasWonTenders: boolean;
 }
 
 /** Легенда карты: цвет — статус, значок внутри капли — тип объекта. */
-export const MapLegend: FC<IMapLegendProps> = ({ kinds }) => (
+export const MapLegend: FC<IMapLegendProps> = ({ kinds, hasTenders, hasWonTenders }) => (
   <div className={styles.legend}>
     <div className={styles.legendRow}>
       <span className={styles.legendItem}>
@@ -31,6 +35,22 @@ export const MapLegend: FC<IMapLegendProps> = ({ kinds }) => (
             {OBJECT_KIND_LABELS[kind]}
           </span>
         ))}
+      </div>
+    )}
+    {(hasTenders || hasWonTenders) && (
+      <div className={tenderStyles.legendTenders}>
+        {hasTenders && (
+          <span className={styles.legendItem}>
+            <i className={`${tenderStyles.legendDot} ${tenderStyles.dotTender}`} />
+            Тендер
+          </span>
+        )}
+        {hasWonTenders && (
+          <span className={styles.legendItem}>
+            <i className={`${tenderStyles.legendDot} ${tenderStyles.dotWon}`} />
+            Тендер — выиграли
+          </span>
+        )}
       </div>
     )}
   </div>

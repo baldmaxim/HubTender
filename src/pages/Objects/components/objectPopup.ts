@@ -8,7 +8,7 @@ import { OBJECT_KIND_LABELS, getObjectKind } from '../utils/objectKind';
 import { STATUS_LABELS } from '../utils/status';
 import styles from './ObjectsMap.module.css';
 
-const el = (tag: string, className: string, text?: string): HTMLElement => {
+export const el = (tag: string, className: string, text?: string): HTMLElement => {
   const node = document.createElement(tag);
   node.className = className;
   if (text !== undefined) node.textContent = text;
@@ -16,7 +16,7 @@ const el = (tag: string, className: string, text?: string): HTMLElement => {
 };
 
 /** Строка «значок + текст». Значок — статичная SVG-строка, текст — только через textContent. */
-const row = (glyph: GlyphName, text: string, title?: string): HTMLElement => {
+export const row = (glyph: GlyphName, text: string, title?: string): HTMLElement => {
   const node = el('div', styles.popupRow);
   const icon = el('span', styles.popupRowIcon);
   icon.innerHTML = glyphSvg(glyph, 16);

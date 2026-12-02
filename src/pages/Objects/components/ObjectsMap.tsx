@@ -7,6 +7,8 @@ import 'leaflet.markercluster/dist/MarkerCluster.css';
 import { useTheme } from '../../../contexts/ThemeContext';
 import { useIsTabActive } from '../../../hooks/useIsTabActive';
 import type { IConstructionObject } from '../../../lib/types/types';
+import { useTenderLayer } from '../hooks/useTenderLayer';
+import type { IMapTender } from '../hooks/useMapTenders';
 import { createClusterGroup } from '../utils/clusterGroup';
 import { OBJECT_KIND_ORDER, getObjectKind } from '../utils/objectKind';
 import { MapLegend } from './MapLegend';
@@ -28,6 +30,8 @@ interface IObjectsMapProps {
   hoveredId: string | null;
   /** Запрос из списка: подлететь к маркеру и открыть попап. */
   focus: IMapFocusRequest | null;
+  /** Слой тендеров перечня (пустой — слой выключен или точек нет). */
+  tenders: readonly IMapTender[];
   onSelect: (id: string) => void;
   /** Ссылка «Документы: N» в попапе: открыть окно объекта на вкладке документов. */
   onDocuments: (item: IConstructionObject) => void;
@@ -55,6 +59,7 @@ export const ObjectsMap: FC<IObjectsMapProps> = ({
   selectedId,
   hoveredId,
   focus,
+  tenders,
   onSelect,
   onDocuments,
 }) => {
@@ -69,6 +74,10 @@ export const ObjectsMap: FC<IObjectsMapProps> = ({
   const revealTimerRef = useRef<number | null>(null);
   const boundsRef = useRef<L.LatLngBounds | null>(null);
   const idsKeyRef = useRef<string>('');
+  const objectPointsRef = useRef<L.LatLngTuple[]>([]);
+  const objectsKeyRef = useRef('');
+  const tenderPointsRef = useRef<L.LatLngTuple[]>([]);
+  const tendersKeyRef = useRef('');
   const needFitRef = useRef(false);
   const [carousel, setCarousel] = useState<ICarouselTarget | null>(null);
 
@@ -112,6 +121,27 @@ export const ObjectsMap: FC<IObjectsMapProps> = ({
     }
     needFitRef.current = false;
   }, []);
+
+  /** Границы — по точкам объектов и тендеров; вид переподгоняется, когда изменился любой из наборов. */
+  const refit = useCallback(() => {
+    const points = [...objectPointsRef.current, ...tenderPointsRef.current];
+    const key = `${objectsKeyRef.current}#${tendersKeyRef.current}`;
+    if (key !== idsKeyRef.current) {
+      idsKeyRef.current = key;
+      needFitRef.current = true;
+    }
+    boundsRef.current = points.length > 0 ? L.latLngBounds(points) : null;
+    tryFit();
+  }, [tryFit]);
+
+  const handleTenderPoints = useCallback(
+    (points: L.LatLngTuple[], key: string) => {
+      tenderPointsRef.current = points;
+      tendersKeyRef.current = key;
+      refit();
+    },
+    [refit],
+  );
 
   // Создание карты (один раз).
   useEffect(() => {
@@ -198,14 +228,12 @@ export const ObjectsMap: FC<IObjectsMapProps> = ({
 
     // Переподгонять вид только когда изменился набор видимых объектов (фильтр/поиск/загрузка),
     // а не после правки соседнего объекта или смены темы.
-    const idsKey = [...markersRef.current.keys()].join('|');
-    if (idsKey !== idsKeyRef.current) {
-      idsKeyRef.current = idsKey;
-      needFitRef.current = true;
-    }
-    boundsRef.current = points.length > 0 ? L.latLngBounds(points) : null;
-    tryFit();
-  }, [objects, applyMarkerState, tryFit]);
+    objectPointsRef.current = points;
+    objectsKeyRef.current = [...markersRef.current.keys()].join('|');
+    refit();
+  }, [objects, applyMarkerState, refit]);
+
+  useTenderLayer({ mapRef, tenders, onPointsChange: handleTenderPoints });
 
   // Выбранный и подсвеченный маркер: крупнее, с кольцом, поверх соседей.
   useEffect(() => {
@@ -280,7 +308,11 @@ export const ObjectsMap: FC<IObjectsMapProps> = ({
       <div className={`${styles.mapRoot} ${theme === 'dark' ? styles.dark : ''}`}>
         <div ref={containerRef} className={styles.mapCanvas} />
       </div>
-      <MapLegend kinds={kinds} />
+      <MapLegend
+        kinds={kinds}
+        hasTenders={tenders.some((t) => !t.won)}
+        hasWonTenders={tenders.some((t) => t.won)}
+      />
       {carousel &&
         createPortal(
           <PopupCarousel

@@ -3,6 +3,7 @@ import type { FC, ReactNode } from 'react';
 import { Alert, Button, Input, Segmented, Select, Typography, message, theme as antdTheme } from 'antd';
 import {
   EnvironmentOutlined,
+  FlagOutlined,
   LayoutOutlined,
   PlusOutlined,
   SearchOutlined,
@@ -23,6 +24,7 @@ import { ObjectsList, ObjectsListSkeleton } from './components/ObjectsList';
 import { ObjectsMap } from './components/ObjectsMap';
 import type { IMapFocusRequest } from './components/ObjectsMap';
 import { useConstructionObjects } from './hooks/useConstructionObjects';
+import { useMapTenders } from './hooks/useMapTenders';
 import { useMediaQuery } from './hooks/useMediaQuery';
 import { getObjectsCssVars } from './utils/cssVars';
 import { getObjectsStats } from './utils/stats';
@@ -50,6 +52,17 @@ const readViewMode = (): ViewMode => {
     return window.localStorage.getItem(VIEW_MODE_KEY) === 'map' ? 'map' : 'split';
   } catch {
     return 'split';
+  }
+};
+
+const SHOW_TENDERS_KEY = 'objects_show_tenders';
+
+/** Слой тендеров по умолчанию включён; выключенный хранится как '0'. */
+const readShowTenders = (): boolean => {
+  try {
+    return window.localStorage.getItem(SHOW_TENDERS_KEY) !== '0';
+  } catch {
+    return true;
   }
 };
 
@@ -97,6 +110,7 @@ const Objects: FC = () => {
   const { objects, loading, error, reload } = useConstructionObjects();
   const [viewMode, setViewMode] = useState<ViewMode>(readViewMode);
   const [filter, setFilter] = useState<StatusFilter>('all');
+  const [showTenders, setShowTenders] = useState<boolean>(readShowTenders);
   const [customerFilter, setCustomerFilter] = useState<string | null>(readCustomerFilter);
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -138,6 +152,20 @@ const Objects: FC = () => {
         (q === '' || o.name.toLowerCase().includes(q) || o.address.toLowerCase().includes(q)),
     );
   }, [objects, filter, activeCustomer, search]);
+
+  const mapTenders = useMapTenders(showTenders);
+
+  const handleToggleTenders = useCallback(() => {
+    setShowTenders((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SHOW_TENDERS_KEY, next ? '1' : '0');
+      } catch {
+        // хранилище недоступно — выбор просто не запомнится
+      }
+      return next;
+    });
+  }, []);
 
   const mapOnly = viewMode === 'map';
 
@@ -261,6 +289,14 @@ const Objects: FC = () => {
             onChange={handleViewMode}
             aria-label="Вид страницы"
           />
+          <Button
+            className={`${styles.tendersToggle} ${showTenders ? styles.tendersToggleOn : ''}`}
+            icon={<FlagOutlined />}
+            aria-pressed={showTenders}
+            onClick={handleToggleTenders}
+          >
+            Тендеры
+          </Button>
           <div className={styles.search}>
             <Input
               allowClear
@@ -301,6 +337,7 @@ const Objects: FC = () => {
             selectedId={selectedId}
             hoveredId={hoveredId}
             focus={focus}
+            tenders={mapTenders}
             onSelect={handleMapSelect}
             onDocuments={handleDocuments}
           />
