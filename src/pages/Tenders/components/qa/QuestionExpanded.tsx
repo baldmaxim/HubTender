@@ -61,8 +61,6 @@ export const QuestionExpanded: FC<IQuestionExpandedProps> = ({ tenderNumber, que
         tenderNumber={tenderNumber}
         question={current}
         attachments={card ? card.attachments : null}
-        perms={perms}
-        onAttachmentsChanged={() => void refresh()}
       />
       {loading && !card ? (
         <Skeleton active paragraph={{ rows: 2 }} />

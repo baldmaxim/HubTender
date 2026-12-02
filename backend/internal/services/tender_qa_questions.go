@@ -129,7 +129,7 @@ func (s *TenderQAService) PatchQuestion(ctx context.Context, sess *QASession, id
 	return s.repo.MutateQuestion(ctx, sess.TenderNumber, id, sess.Actor.UserID, rv, func(f repository.QAQuestionFacts) (*repository.QAQuestionMutation, error) {
 		toReview, e := QAEdit(QAEditInput{
 			Status: f.Q.Status, Rel: s.relation(sess, f), TouchExternal: touchExt, TouchInternal: touchInt,
-			LiveInPackage: f.LiveInPackage,
+			FormedInPackage: f.FormedInPackage,
 		})
 		if e != nil {
 			return nil, e

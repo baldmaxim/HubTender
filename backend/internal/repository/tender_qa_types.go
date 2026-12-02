@@ -65,6 +65,20 @@ func IsQAUnsentStatus(status string) bool {
 	return false
 }
 
+// QAEditableStatuses — статусы вопроса без ответа: внешние поля (текст, вложения)
+// автор или координатор правят прямо, в том числе после отправки заказчику (sent).
+var QAEditableStatuses = []string{QAStatusDraft, QAStatusReview, QAStatusReady, QAStatusSent}
+
+// IsQAEditableStatus — статус входит в QAEditableStatuses.
+func IsQAEditableStatus(status string) bool {
+	for _, s := range QAEditableStatuses {
+		if s == status {
+			return true
+		}
+	}
+	return false
+}
+
 // QAClientPosition — позиция заказчика, к которой привязан вопрос.
 type QAClientPosition struct {
 	ID             string  `json:"id"`

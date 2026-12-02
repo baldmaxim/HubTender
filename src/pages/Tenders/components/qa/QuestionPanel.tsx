@@ -1,4 +1,4 @@
-import { FC, useState } from 'react';
+import { FC, useRef, useState } from 'react';
 import { Button, Result, Skeleton, Space } from 'antd';
 import { EditOutlined, FileAddOutlined } from '@ant-design/icons';
 import {
@@ -52,8 +52,11 @@ export const QuestionPanel: FC<IQuestionPanelProps> = ({
   const cssVars = useQaCssVars();
   const { data: card, loading, error, reload } = useTenderQaQuestion(tenderNumber, questionId);
   const [mode, setMode] = useState<QuestionFormMode | 'view'>(initialMode);
+  const editScopeRef = useRef<HTMLDivElement>(null);
 
   const perms = card ? getQuestionPermissions(card, me) : null;
+  // Файлы добавляются, вставляются (Ctrl+V) и удаляются только в режиме правки вопроса без ответа.
+  const filesEditable = mode === 'edit' && Boolean(perms?.canEditExternal);
 
   const refresh = async () => {
     await reload();
@@ -92,28 +95,48 @@ export const QuestionPanel: FC<IQuestionPanelProps> = ({
           ) : null}
 
           {mode === 'edit' || mode === 'version' ? (
-            <QaBlock title={mode === 'edit' ? 'Редактирование' : 'Перезадать вопрос'}>
-              <QuestionForm
-                key={`${mode}-${card.id}`}
-                mode={mode}
-                tenderNumber={tenderNumber}
-                base={card}
-                users={users}
-                questions={questions}
-                canEditExternal={perms.canEditExternal}
-                onSubmit={({ fields }, base) =>
-                  mode === 'edit'
-                    ? patchQaQuestion(tenderNumber, card.id, base?.row_version ?? card.row_version, fields)
-                    : createQaQuestionVersion(tenderNumber, card.id, base?.row_version ?? card.row_version, {
-                        text: fields.text ?? card.text,
-                        ...fields,
-                      })
-                }
-                onDone={() => void afterForm()}
-                onCancel={() => setMode('view')}
-                onConflict={() => void refresh()}
-              />
-            </QaBlock>
+            <div ref={editScopeRef} className={styles.panelBody}>
+              <QaBlock title={mode === 'edit' ? 'Редактирование' : 'Перезадать вопрос'}>
+                <QuestionForm
+                  key={`${mode}-${card.id}`}
+                  mode={mode}
+                  tenderNumber={tenderNumber}
+                  base={card}
+                  users={users}
+                  questions={questions}
+                  canEditExternal={perms.canEditExternal}
+                  onSubmit={({ fields }, base) =>
+                    mode === 'edit'
+                      ? patchQaQuestion(tenderNumber, card.id, base?.row_version ?? card.row_version, fields)
+                      : createQaQuestionVersion(tenderNumber, card.id, base?.row_version ?? card.row_version, {
+                          text: fields.text ?? card.text,
+                          ...fields,
+                        })
+                  }
+                  onDone={() => void afterForm()}
+                  onCancel={() => setMode('view')}
+                  onConflict={() => void refresh()}
+                />
+              </QaBlock>
+              {filesEditable ? (
+                <QaBlock title={`Вложения (${card.attachments?.length ?? 0})`}>
+                  <AttachmentList
+                    tenderNumber={tenderNumber}
+                    items={card.attachments ?? []}
+                    canDelete={perms.canDeleteAttachment}
+                    onDeleted={() => void refresh()}
+                  />
+                  <AttachmentUpload
+                    tenderNumber={tenderNumber}
+                    ownerType="question"
+                    ownerId={card.id}
+                    showExternal
+                    pasteScopeRef={editScopeRef}
+                    onUploaded={() => void refresh()}
+                  />
+                </QaBlock>
+              ) : null}
+            </div>
           ) : (
             <QaBlock title="Вопрос">
               <QuestionInfoBlock card={card} questions={questions} />
@@ -137,23 +160,11 @@ export const QuestionPanel: FC<IQuestionPanelProps> = ({
             <QuestionClarificationsBlock items={card.clarifications ?? []} />
           </QaBlock>
 
-          <QaBlock title={`Вложения (${card.attachments?.length ?? 0})`}>
-            <AttachmentList
-              tenderNumber={tenderNumber}
-              items={card.attachments ?? []}
-              canDelete={perms.canDeleteAttachment}
-              onDeleted={() => void refresh()}
-            />
-            {card.status !== 'withdrawn' ? (
-              <AttachmentUpload
-                tenderNumber={tenderNumber}
-                ownerType="question"
-                ownerId={card.id}
-                showExternal
-                onUploaded={() => void refresh()}
-              />
-            ) : null}
-          </QaBlock>
+          {filesEditable ? null : (
+            <QaBlock title={`Вложения (${card.attachments?.length ?? 0})`}>
+              <AttachmentList tenderNumber={tenderNumber} items={card.attachments ?? []} />
+            </QaBlock>
+          )}
 
           <QaBlock title="Журнал">
             <QuestionAuditBlock items={card.audit ?? []} />

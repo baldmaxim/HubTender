@@ -144,7 +144,8 @@ type QAEditInput struct {
 	Rel           QARelation
 	TouchExternal bool // текст, раздел, шифр, лист, основание, пояснение для заказчика
 	TouchInternal bool // ответственный, внутренняя заметка, ссылка, позиция, родитель
-	LiveInPackage bool
+	// FormedInPackage — текущая версия в пакете «формируется»; отправленный пакет правку не блокирует.
+	FormedInPackage bool
 }
 
 // QAEdit решает, можно ли править; returnToReview — автор-не-координатор правит
@@ -159,13 +160,13 @@ func QAEdit(in QAEditInput) (returnToReview bool, err *repository.QAError) {
 	if !in.TouchExternal {
 		return false, nil
 	}
-	if !qaInStatuses(in.Status, repository.QAStatusDraft, repository.QAStatusReview, repository.QAStatusReady) {
+	if !repository.IsQAEditableStatus(in.Status) {
 		if in.Status == repository.QAStatusClosed {
 			return false, qaStateErr("Закрытый вопрос не редактируется")
 		}
-		return false, qaStateErr("Отправленный вопрос меняется только новой версией")
+		return false, qaStateErr("Вопрос с ответом меняется только новой версией")
 	}
-	if in.LiveInPackage {
+	if in.FormedInPackage {
 		return false, repository.NewQAError(repository.QACodeLockedInPackage, "Вопрос входит в пакет — сначала отмените пакет")
 	}
 	return in.Status == repository.QAStatusReady && !in.Rel.IsCoordinator, nil

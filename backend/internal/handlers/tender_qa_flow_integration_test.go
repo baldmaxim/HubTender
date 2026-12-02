@@ -67,10 +67,19 @@ func TestTenderQAIntegration_StatusFlowAndVersions(t *testing.T) {
 	if c := resp.code(t); c != "QA_INVALID_STATE" {
 		t.Fatalf("code=%s", c)
 	}
-	// PATCH текста отправленного вопроса — тоже 409.
+	// PATCH отправленного вопроса без ответа — автору можно, статус остаётся sent.
 	f.exec(`UPDATE public.tender_qa_questions SET status = 'sent' WHERE id = $1::uuid`, q.ID)
+	resp = f.do(f.alice, http.MethodPatch, f.base(f.number)+"/questions/"+q.ID,
+		map[string]any{"row_version": cur.RowVersion, "basis": "п. 7 (после отправки)"})
+	resp.want(t, http.StatusOK)
+	resp.data(t, &cur)
+	if cur.Status != "sent" || cur.Basis == nil || *cur.Basis != "п. 7 (после отправки)" {
+		t.Fatalf("правка sent: %+v", cur.QAQuestion)
+	}
+	// С частичным ответом — 409.
+	f.exec(`UPDATE public.tender_qa_questions SET status = 'partial' WHERE id = $1::uuid`, q.ID)
 	f.do(f.alice, http.MethodPatch, f.base(f.number)+"/questions/"+q.ID,
-		map[string]any{"row_version": cur.RowVersion, "text": "после отправки"}).want(t, http.StatusConflict)
+		map[string]any{"row_version": cur.RowVersion, "basis": "после ответа"}).want(t, http.StatusConflict)
 	resp = f.do(f.alice, http.MethodPost, vpath, map[string]any{"row_version": cur.RowVersion, "text": "Версия два", "section": "КР"})
 	resp.want(t, http.StatusCreated)
 	resp.data(t, &cur)

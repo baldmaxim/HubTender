@@ -16,7 +16,10 @@ export interface IQuestionPermissions {
   canDeleteAttachment: (createdBy: string | null) => boolean;
 }
 
-const EDITABLE_EXTERNAL = ['draft', 'review', 'ready'];
+/** Вопрос без ответа: внешние поля и вложения правятся прямо, в том числе после отправки заказчику. */
+const EDITABLE_STATUSES = ['draft', 'review', 'ready', 'sent'];
+/** Входящий вопрос закрывается и до отправки: для него «без отправки» — эти статусы. */
+const UNSENT_STATUSES = ['draft', 'review', 'ready'];
 const SENT_STATES = ['sent', 'partial', 'answered'];
 
 export const getQuestionPermissions = (q: IQaQuestion, me: IQaMe): IQuestionPermissions => {
@@ -28,7 +31,7 @@ export const getQuestionPermissions = (q: IQaQuestion, me: IQaMe): IQuestionPerm
 
   const closable =
     SENT_STATES.includes(status) ||
-    (q.direction === 'incoming' && EDITABLE_EXTERNAL.includes(status));
+    (q.direction === 'incoming' && UNSENT_STATUSES.includes(status));
   if ((isAuthor || isResponsible || coord) && closable) actions.push('close');
   if (coord && status === 'closed') actions.push('reopen');
   if (coord && status !== 'closed' && status !== 'withdrawn') actions.push('withdraw');
@@ -38,7 +41,7 @@ export const getQuestionPermissions = (q: IQaQuestion, me: IQaMe): IQuestionPerm
     isResponsible,
     actions,
     canEdit: (isAuthor || coord) && status !== 'withdrawn',
-    canEditExternal: (isAuthor || coord) && EDITABLE_EXTERNAL.includes(status),
+    canEditExternal: (isAuthor || coord) && EDITABLE_STATUSES.includes(status),
     canNewVersion: (isAuthor || coord) && SENT_STATES.includes(status),
     canDecide: status !== 'withdrawn',
     canDeleteAttachment: (createdBy) => coord || (createdBy !== null && createdBy === me.user_id),

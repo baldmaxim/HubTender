@@ -114,7 +114,7 @@ func TestQAEdit(t *testing.T) {
 		errKey   string
 	}
 	ext := func(st string, rel QARelation, live bool) QAEditInput {
-		return QAEditInput{Status: st, Rel: rel, TouchExternal: true, LiveInPackage: live}
+		return QAEditInput{Status: st, Rel: rel, TouchExternal: true, FormedInPackage: live}
 	}
 	cases := []tc{
 		{"draft: автор", ext("draft", relAuthor, false), false, ""},
@@ -124,14 +124,18 @@ func TestQAEdit(t *testing.T) {
 		{"draft: посторонний", ext("draft", relOther, false), false, repository.QACodeForbidden},
 		{"draft: только ответственный", ext("draft", relResp, false), false, repository.QACodeForbidden},
 		{"ready в живом пакете", ext("ready", relCoord, true), false, repository.QACodeLockedInPackage},
-		{"sent: текст нельзя", ext("sent", relCoord, false), false, repository.QACodeInvalidState},
+		{"sent: автор правит, статус сохраняется", ext("sent", relAuthor, false), false, ""},
+		{"sent: координатор", ext("sent", relCoord, false), false, ""},
+		{"sent: посторонний", ext("sent", relOther, false), false, repository.QACodeForbidden},
+		{"sent в сформированном пакете", ext("sent", relCoord, true), false, repository.QACodeLockedInPackage},
+		{"partial: текст нельзя", ext("partial", relAuthor, false), false, repository.QACodeInvalidState},
 		{"answered: текст нельзя", ext("answered", relAuthor, false), false, repository.QACodeInvalidState},
 		{"closed: текст нельзя", ext("closed", relCoord, false), false, repository.QACodeInvalidState},
 		{"withdrawn: ничего нельзя", ext("withdrawn", relCoord, false), false, repository.QACodeInvalidState},
 		{"internal в sent — можно", QAEditInput{Status: "sent", Rel: relAuthor, TouchInternal: true}, false, ""},
 		{"internal в closed — можно", QAEditInput{Status: "closed", Rel: relCoord, TouchInternal: true}, false, ""},
 		{"internal в withdrawn — нельзя", QAEditInput{Status: "withdrawn", Rel: relCoord, TouchInternal: true}, false, repository.QACodeInvalidState},
-		{"internal в живом пакете — можно", QAEditInput{Status: "ready", Rel: relAuthor, TouchInternal: true, LiveInPackage: true}, false, ""},
+		{"internal в живом пакете — можно", QAEditInput{Status: "ready", Rel: relAuthor, TouchInternal: true, FormedInPackage: true}, false, ""},
 		{"internal: посторонний", QAEditInput{Status: "draft", Rel: relOther, TouchInternal: true}, false, repository.QACodeForbidden},
 	}
 	for _, c := range cases {
@@ -147,6 +151,30 @@ func TestQAEdit(t *testing.T) {
 				t.Fatalf("toReview=%v err=%v, ожидалось %v", toReview, err, c.toReview)
 			}
 		})
+	}
+}
+
+func TestQAQuestionAttachmentUpload(t *testing.T) {
+	for _, st := range []string{"draft", "review", "ready", "sent"} {
+		if err := QAQuestionAttachmentUpload(st, relAuthor); err != nil {
+			t.Errorf("%s: автор должен загружать: %v", st, err)
+		}
+		if err := QAQuestionAttachmentUpload(st, relOther); err == nil || err.Code != repository.QACodeForbidden {
+			t.Errorf("%s: посторонний — ожидалось QA_FORBIDDEN, получено %v", st, err)
+		}
+	}
+	for _, st := range []string{"partial", "answered", "closed", "withdrawn"} {
+		if err := QAQuestionAttachmentUpload(st, relAuthor); err == nil || err.Code != repository.QACodeInvalidState {
+			t.Errorf("%s: автор — ожидалось QA_INVALID_STATE, получено %v", st, err)
+		}
+	}
+	for _, st := range []string{"draft", "sent", "answered", "closed"} {
+		if err := QAQuestionAttachmentUpload(st, relCoord); err != nil {
+			t.Errorf("%s: координатор должен загружать: %v", st, err)
+		}
+	}
+	if err := QAQuestionAttachmentUpload("withdrawn", relCoord); err == nil || err.Code != repository.QACodeInvalidState {
+		t.Errorf("withdrawn: координатор — ожидалось QA_INVALID_STATE, получено %v", err)
 	}
 }
 

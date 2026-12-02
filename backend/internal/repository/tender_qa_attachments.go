@@ -32,6 +32,16 @@ type QAAttachmentInput struct {
 	Content    []byte
 	IsExternal bool
 	Origin     string
+	// AuthorizeQuestion — проверка права добавить вложение к вопросу (владелец question):
+	// получает автора и статус вопроса; ошибка — отказ. nil — без проверки.
+	AuthorizeQuestion func(authorID *string, status string) error
+}
+
+// QAAttachmentTarget — что удаляется: владелец, автор вложения и (для вопроса) его статус.
+type QAAttachmentTarget struct {
+	OwnerType      string
+	CreatedBy      string
+	QuestionStatus string
 }
 
 const qaAttachmentMetaCols = `a.id::text, a.owner_type, a.owner_id::text, a.file_name, a.mime, a.size_bytes,
@@ -106,6 +116,17 @@ func (r *TenderQARepo) CreateAttachment(ctx context.Context, tenderNumber, userI
 		if !ok {
 			return NewQAError(QACodeNotFound, "Владелец вложения не найден в этом тендере")
 		}
+		if in.OwnerType == "question" && in.AuthorizeQuestion != nil {
+			var authorID *string
+			var status string
+			if err := tx.QueryRow(ctx, `SELECT author_id::text, status FROM public.tender_qa_questions WHERE id = $1::uuid`,
+				in.OwnerID).Scan(&authorID, &status); err != nil {
+				return fmt.Errorf("tenderQA.CreateAttachment question: %w", err)
+			}
+			if err := in.AuthorizeQuestion(authorID, status); err != nil {
+				return err
+			}
+		}
 		content, key, err := qaFilesFor(tx).store(ctx, storage.AreaQAAttachments, tenderNumber, in.FileName, in.Mime, in.Content)
 		if err != nil {
 			return err
@@ -163,10 +184,10 @@ func (r *TenderQARepo) GetAttachment(ctx context.Context, tenderNumber, attachme
 	return &f, nil
 }
 
-// DeleteAttachment удаляет вложение. authorize получает автора вложения и
-// решает, можно ли удалять (ошибка — отказ); nil-результат — вложения нет.
+// DeleteAttachment удаляет вложение. authorize получает владельца, автора вложения
+// и статус вопроса-владельца и решает, можно ли удалять (ошибка — отказ); nil-результат — вложения нет.
 func (r *TenderQARepo) DeleteAttachment(ctx context.Context, tenderNumber, attachmentID, userID string,
-	authorize func(createdBy string) error) (bool, error) {
+	authorize func(t QAAttachmentTarget) error) (bool, error) {
 	if !IsQAUUID(attachmentID) {
 		return false, nil
 	}
@@ -190,7 +211,14 @@ func (r *TenderQARepo) DeleteAttachment(ctx context.Context, tenderNumber, attac
 		if createdBy != nil {
 			author = *createdBy
 		}
-		if err := authorize(author); err != nil {
+		target := QAAttachmentTarget{OwnerType: ownerType, CreatedBy: author}
+		if ownerType == "question" {
+			if err := tx.QueryRow(ctx, `SELECT status FROM public.tender_qa_questions WHERE id = $1::uuid`,
+				ownerID).Scan(&target.QuestionStatus); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return fmt.Errorf("tenderQA.DeleteAttachment question: %w", err)
+			}
+		}
+		if err := authorize(target); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM public.tender_qa_attachments WHERE id = $1::uuid`, attachmentID); err != nil {

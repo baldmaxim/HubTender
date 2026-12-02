@@ -127,7 +127,8 @@ withdrawn «Снят» (координатор, с причиной).
 - create: участник → draft; флаг `submit:true` → review. direction='incoming' (вопрос Заказчика) — в очередь отправки не попадает никогда.
 - submit (автор/координатор): draft→review. approve (коорд.): review→ready. return (коорд., reason обяз.): review|ready→draft (если версия не в живом пакете).
 - withdraw (коорд., reason обяз.): любой кроме closed → withdrawn (если версия в пакете 'formed' — 409, сначала отменить пакет).
-- правка текста/полей: draft|review — автор или коорд.; ready — автор/коорд., у автора-не-координатора возвращает в review; запрещено если версия в живом пакете (409 QA_LOCKED_IN_PACKAGE).
+- правка текста/полей: пока на вопрос нет ответа (`repository.QAEditableStatuses` = draft|review|ready|sent) — автор или коорд.; чужой инженер — 403. ready: у автора-не-координатора возвращает в review; sent правится без смены статуса. partial|answered|closed|withdrawn — 409 QA_INVALID_STATE (дальше только новая версия). Блокирует только версия в пакете `formed` (409 QA_LOCKED_IN_PACKAGE); отправленный пакет sent-вопрос не блокирует.
+- вложения вопроса (`owner_type=question`): загрузка — коорд. всегда (кроме withdrawn), автор — в статусах `QAEditableStatuses`, иначе 403 / 409 QA_INVALID_STATE; удаление — автор вложения или коорд., для не-коорд. тоже только в этих статусах. В UI файлы добавляются (кнопка, Ctrl+V) и удаляются только при создании вопроса и в режиме «Редактировать»; в раскрытой строке и в «Подробнее» вне правки — только просмотр.
 - новая версия после отправки (sent|partial|answered): `POST /questions/{id}/versions {text,…}` → current_version+1, status → review.
 - close (автор, ответственный, коорд.): требует decision_text непустой ИЛИ acknowledged=true, иначе 422 QA_CLOSE_NEEDS_DECISION. reopen (коорд.): closed→answered|sent.
 - decision_text, acknowledged, accounted_in_calc(+note) — меняет любой участник в любом статусе (кроме withdrawn).

@@ -82,15 +82,28 @@ func (s *TenderQAService) UploadAttachment(ctx context.Context, sess *QASession,
 		return nil, repository.NewQAError(repository.QACodeTooLarge, "Файл больше 15 МБ")
 	}
 	sum := sha256.Sum256(in.Data)
+	var authorize func(authorID *string, status string) error
+	if in.OwnerType == "question" {
+		userID, coord := sess.Actor.UserID, sess.Actor.IsCoordinator
+		authorize = func(authorID *string, status string) error {
+			if e := QAQuestionAttachmentUpload(status, QARelation{
+				IsCoordinator: coord, IsAuthor: authorID != nil && *authorID == userID,
+			}); e != nil {
+				return e
+			}
+			return nil
+		}
+	}
 	return s.repo.CreateAttachment(ctx, sess.TenderNumber, sess.Actor.UserID, repository.QAAttachmentInput{
-		OwnerType:  in.OwnerType,
-		OwnerID:    strings.ToLower(in.OwnerID),
-		FileName:   QASanitizeFileName(in.FileName),
-		Mime:       QADetectMime(in.Data),
-		SHA256:     hex.EncodeToString(sum[:]),
-		Content:    in.Data,
-		IsExternal: in.IsExternal && in.OwnerType == "question",
-		Origin:     "upload",
+		OwnerType:         in.OwnerType,
+		OwnerID:           strings.ToLower(in.OwnerID),
+		FileName:          QASanitizeFileName(in.FileName),
+		Mime:              QADetectMime(in.Data),
+		SHA256:            hex.EncodeToString(sum[:]),
+		Content:           in.Data,
+		IsExternal:        in.IsExternal && in.OwnerType == "question",
+		Origin:            "upload",
+		AuthorizeQuestion: authorize,
 	})
 }
 
@@ -106,11 +119,36 @@ func (s *TenderQAService) DownloadAttachment(ctx context.Context, sess *QASessio
 	return f, nil
 }
 
-// DeleteAttachment удаляет вложение (автор вложения или координатор).
+// QAQuestionAttachmentUpload — можно ли добавить вложение к вопросу: координатор — всегда,
+// кроме снятого; автор — пока на вопрос нет ответа (QAEditableStatuses).
+func QAQuestionAttachmentUpload(status string, rel QARelation) *repository.QAError {
+	if status == repository.QAStatusWithdrawn {
+		return qaStateErr("Снятый вопрос не редактируется")
+	}
+	if rel.IsCoordinator {
+		return nil
+	}
+	if !rel.IsAuthor {
+		return QAForbiddenError("Добавить вложение к вопросу может автор или координатор")
+	}
+	if !repository.IsQAEditableStatus(status) {
+		return qaStateErr("Вложения к вопросу с ответом не меняются")
+	}
+	return nil
+}
+
+// DeleteAttachment удаляет вложение (автор вложения или координатор; вложение вопроса
+// автор удаляет, пока на вопрос нет ответа).
 func (s *TenderQAService) DeleteAttachment(ctx context.Context, sess *QASession, id string) error {
-	found, err := s.repo.DeleteAttachment(ctx, sess.TenderNumber, id, sess.Actor.UserID, func(createdBy string) error {
-		if !sess.Actor.IsCoordinator && createdBy != sess.Actor.UserID {
+	found, err := s.repo.DeleteAttachment(ctx, sess.TenderNumber, id, sess.Actor.UserID, func(t repository.QAAttachmentTarget) error {
+		if sess.Actor.IsCoordinator {
+			return nil
+		}
+		if t.CreatedBy != sess.Actor.UserID {
 			return QAForbiddenError("Удалить вложение может автор или координатор")
+		}
+		if t.OwnerType == "question" && !repository.IsQAEditableStatus(t.QuestionStatus) {
+			return qaStateErr("Вложения к вопросу с ответом не меняются")
 		}
 		return nil
 	})
