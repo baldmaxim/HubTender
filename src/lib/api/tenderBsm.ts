@@ -60,12 +60,49 @@ export interface ITenderBsmRefreshResult {
   obsolete: number;
 }
 
+/** Затрата, из которой подтягивать расчёт: категория или детализация (детализация главнее). */
+export interface ITenderBsmRefreshScope {
+  cost_category_id?: string;
+  detail_cost_category_id?: string;
+}
+
+/** Порог: из расчёта добавляются только группы с суммой (кол-во × цена) больше этой, ₽. */
+export const TENDER_BSM_MIN_GROUP_SUM = 1_000_000;
+
+/** Строка из Excel. Пустые unit_code / quote_link — «нет данных», существующее не затирают. */
+export interface ITenderBsmImportRow {
+  name: string;
+  unit_code: string;
+  price_per_unit: number;
+  quote_link: string;
+}
+
+export interface ITenderBsmImportPayload {
+  rows: ITenderBsmImportRow[];
+  /** Затрата для новых строк; пусто — без затраты. */
+  detail_cost_category_id?: string;
+}
+
+export interface ITenderBsmImportResult {
+  items: ITenderBsmItem[];
+  /** Новые строки (наименования не нашлось в БСМ). */
+  added: number;
+  /** Строки БСМ, где изменились цена, ед. изм. или ссылка. */
+  updated: number;
+  /** Совпало по наименованию, но значения те же. */
+  unchanged: number;
+  /** Не добавлены: новое наименование без ед. изм. */
+  skipped: number;
+  /** Повторы наименования в файле (учтён первый). */
+  duplicates: number;
+}
+
 const LONG_TIMEOUT_MS = 60_000;
 
 const bsmPath = (tenderId: string): string =>
   `/api/v1/tenders/${encodeURIComponent(tenderId)}/bsm`;
 
-/** Строки БСМ; при первом открытии сервер заполняет их из расчёта. */
+/** Строки БСМ (изначально пусто — заполняется «Обновить из расчёта» и импортом). */
 export const fetchTenderBsm = async (tenderId: string): Promise<ITenderBsmItem[]> => {
   const res = await apiFetch<{ data: { items: ITenderBsmItem[] } }>(bsmPath(tenderId), {
     timeoutMs: LONG_TIMEOUT_MS,
@@ -73,10 +110,30 @@ export const fetchTenderBsm = async (tenderId: string): Promise<ITenderBsmItem[]
   return res.data?.items ?? [];
 };
 
-/** Добавляет новые материалы расчёта, освежает количество; правки не трогает. */
-export const refreshTenderBsm = async (tenderId: string): Promise<ITenderBsmRefreshResult> => {
+/**
+ * Подтягивает материалы расчёта выбранной затраты: новые — только с суммой
+ * больше TENDER_BSM_MIN_GROUP_SUM; у добавленных освежает количество; правки не трогает.
+ */
+export const refreshTenderBsm = async (
+  tenderId: string,
+  scope: ITenderBsmRefreshScope,
+): Promise<ITenderBsmRefreshResult> => {
   const res = await apiFetch<{ data: ITenderBsmRefreshResult }>(`${bsmPath(tenderId)}/refresh`, {
     method: 'POST',
+    body: JSON.stringify(scope),
+    timeoutMs: LONG_TIMEOUT_MS,
+  });
+  return res.data;
+};
+
+/** Импорт из Excel: совпавшие по наименованию обновляются, новые добавляются. */
+export const importTenderBsm = async (
+  tenderId: string,
+  payload: ITenderBsmImportPayload,
+): Promise<ITenderBsmImportResult> => {
+  const res = await apiFetch<{ data: ITenderBsmImportResult }>(`${bsmPath(tenderId)}/import`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
     timeoutMs: LONG_TIMEOUT_MS,
   });
   return res.data;

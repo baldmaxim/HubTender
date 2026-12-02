@@ -6,6 +6,7 @@ import {
   PlusOutlined,
   ReloadOutlined,
   SearchOutlined,
+  UploadOutlined,
 } from '@ant-design/icons';
 import styles from '../TenderBsm.module.css';
 
@@ -25,7 +26,7 @@ interface ITenderBsmToolbarProps {
   onSearchChange: (value: string) => void;
   onAdd: () => void;
   onRefresh: () => void;
-  refreshing: boolean;
+  onImport: () => void;
   selectedCount: number;
   onDeleteSelected: () => void;
   onExport: () => void;
@@ -45,7 +46,7 @@ export const TenderBsmToolbar: FC<ITenderBsmToolbarProps> = ({
   onSearchChange,
   onAdd,
   onRefresh,
-  refreshing,
+  onImport,
   selectedCount,
   onDeleteSelected,
   onExport,
@@ -93,17 +94,12 @@ export const TenderBsmToolbar: FC<ITenderBsmToolbarProps> = ({
       <Button type="primary" icon={<PlusOutlined />} onClick={onAdd}>
         Добавить строку
       </Button>
-      <Popconfirm
-        title="Обновить из расчёта?"
-        description="Добавятся новые материалы расчёта, обновятся количество и число позиций. Правки, ручные и удалённые строки сохранятся."
-        okText="Обновить"
-        cancelText="Отмена"
-        onConfirm={onRefresh}
-      >
-        <Button icon={<ReloadOutlined />} loading={refreshing}>
-          Обновить из расчёта
-        </Button>
-      </Popconfirm>
+      <Button icon={<ReloadOutlined />} onClick={onRefresh}>
+        Обновить из расчёта
+      </Button>
+      <Button icon={<UploadOutlined />} onClick={onImport}>
+        Импорт из Excel
+      </Button>
       {selectedCount > 0 && (
         <Popconfirm
           title={`Удалить выбранные строки (${selectedCount})?`}

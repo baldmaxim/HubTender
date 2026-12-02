@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -16,7 +17,8 @@ import (
 // tenderBsmServicer is the interface TenderBsmHandler depends on.
 type tenderBsmServicer interface {
 	List(ctx context.Context, tenderID string) ([]repository.TenderBsmItem, error)
-	Refresh(ctx context.Context, tenderID string) (*repository.TenderBsmRefreshResult, error)
+	Refresh(ctx context.Context, tenderID string, in services.TenderBsmRefreshInput) (*repository.TenderBsmRefreshResult, error)
+	Import(ctx context.Context, tenderID string, in services.TenderBsmImportInput) (*repository.TenderBsmImportResult, error)
 	Create(ctx context.Context, tenderID string, in services.TenderBsmCreateInput) (*repository.TenderBsmItem, error)
 	Update(ctx context.Context, tenderID, itemID string, in services.TenderBsmUpdateInput) (*repository.TenderBsmItem, error)
 	Delete(ctx context.Context, tenderID string, ids []string) (int, error)
@@ -82,9 +84,37 @@ func (h *TenderBsmHandler) Refresh(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	res, err := h.svc.Refresh(r.Context(), tenderID)
+	// Пустое тело — не ошибка JSON: область не выбрана, ответит валидатор (400).
+	var in services.TenderBsmRefreshInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil && !errors.Is(err, io.EOF) {
+		apierr.BadRequest("invalid JSON body").Render(w)
+		return
+	}
+	res, err := h.svc.Refresh(r.Context(), tenderID, in)
 	if err != nil {
 		h.renderErr(w, r, err, "failed to refresh bsm")
+		return
+	}
+	if res.Items == nil {
+		res.Items = []repository.TenderBsmItem{}
+	}
+	renderJSON(w, r, http.StatusOK, dataEnvelope{Data: res})
+}
+
+// Import handles POST /api/v1/tenders/{id}/bsm/import.
+func (h *TenderBsmHandler) Import(w http.ResponseWriter, r *http.Request) {
+	tenderID, ok := tenderBsmTenderID(w, r)
+	if !ok {
+		return
+	}
+	var in services.TenderBsmImportInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		apierr.BadRequest("invalid JSON body").Render(w)
+		return
+	}
+	res, err := h.svc.Import(r.Context(), tenderID, in)
+	if err != nil {
+		h.renderErr(w, r, err, "failed to import bsm")
 		return
 	}
 	if res.Items == nil {

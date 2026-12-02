@@ -7,12 +7,15 @@ import {
   createTenderBsmItem,
   deleteTenderBsmItems,
   fetchTenderBsm,
+  importTenderBsm,
   refreshTenderBsm,
   updateTenderBsmItem,
 } from '../../../lib/api/tenderBsm';
 import type {
   ITenderBsmCreatePayload,
+  ITenderBsmImportPayload,
   ITenderBsmItem,
+  ITenderBsmRefreshScope,
   ITenderBsmUpdatePayload,
 } from '../../../lib/api/tenderBsm';
 import type { Tender, TenderOption } from '../../Bsm/types';
@@ -21,6 +24,25 @@ import { compareBsmItems } from '../tenderBsmHelpers';
 export interface ICostOption {
   value: string;
   label: string;
+}
+
+/** Категория затрат из справочника. */
+export interface ICostCategoryOption {
+  value: string;
+  label: string;
+}
+
+/** Детализация затрат; label — «детализация / локализация», fullLabel — с категорией. */
+export interface ICostDetailOption {
+  value: string;
+  categoryId: string;
+  label: string;
+  fullLabel: string;
+}
+
+export interface ICostRefs {
+  categories: ICostCategoryOption[];
+  details: ICostDetailOption[];
 }
 
 const errorText = (error: unknown): string =>
@@ -41,11 +63,13 @@ export const useTenderBsm = () => {
   const [items, setItems] = useState<ITenderBsmItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
   const [expenseFilter, setExpenseFilter] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [units, setUnits] = useState<string[]>([]);
   const [costOptions, setCostOptions] = useState<ICostOption[]>([]);
+  const [costRefs, setCostRefs] = useState<ICostRefs>({ categories: [], details: [] });
 
   // Идентификатор текущего тендера и номер последнего запроса: ответы, пришедшие после смены тендера, игнорируем.
   const tenderIdRef = useRef<string | null>(null);
@@ -87,14 +111,26 @@ export const useTenderBsm = () => {
           listUnits(),
         ]);
         if (cancelled) return;
-        setCostOptions(
-          categories.map((cat) => ({
+        const details = categories.map((cat) => {
+          const categoryName = cat.cost_categories?.name ?? '';
+          const own = [cat.name, (cat as { location?: string | null }).location].filter(Boolean).join(' / ');
+          return {
             value: cat.id,
-            label: [cat.cost_categories?.name, cat.name, (cat as { location?: string | null }).location]
-              .filter(Boolean)
-              .join(' / '),
-          })),
-        );
+            categoryId: cat.cost_category_id,
+            categoryName,
+            label: own,
+            fullLabel: [categoryName, own].filter(Boolean).join(' / '),
+          };
+        });
+        setCostOptions(details.map(({ value, fullLabel }) => ({ value, label: fullLabel })));
+        const uniqueCategories = new Map<string, string>();
+        details.forEach((d) => {
+          if (d.categoryName && !uniqueCategories.has(d.categoryId)) uniqueCategories.set(d.categoryId, d.categoryName);
+        });
+        setCostRefs({
+          categories: Array.from(uniqueCategories, ([value, label]) => ({ value, label })),
+          details: details.map(({ value, categoryId, label, fullLabel }) => ({ value, categoryId, label, fullLabel })),
+        });
         setUnits(
           unitRows
             .filter((u) => u.is_active !== false)
@@ -266,13 +302,13 @@ export const useTenderBsm = () => {
     }
   }, []);
 
-  const refresh = useCallback(async (): Promise<void> => {
+  const refresh = useCallback(async (scope: ITenderBsmRefreshScope): Promise<boolean> => {
     const tenderId = tenderIdRef.current;
-    if (!tenderId) return;
+    if (!tenderId) return false;
     setRefreshing(true);
     try {
-      const result = await refreshTenderBsm(tenderId);
-      if (tenderIdRef.current !== tenderId) return;
+      const result = await refreshTenderBsm(tenderId, scope);
+      if (tenderIdRef.current !== tenderId) return false;
       const rows = withoutAuxiliary(result.items);
       setItems(rows);
       const present = new Set(rows.map((item) => item.id));
@@ -280,10 +316,36 @@ export const useTenderBsm = () => {
       message.success(
         `Добавлено ${result.added}, обновлено ${result.updated}, выпало из расчёта ${result.obsolete}`,
       );
+      return true;
     } catch (error) {
       message.error(`Не удалось обновить из расчёта: ${errorText(error)}`);
+      return false;
     } finally {
       setRefreshing(false);
+    }
+  }, []);
+
+  const importRows = useCallback(async (payload: ITenderBsmImportPayload, fileSkipped: number): Promise<boolean> => {
+    const tenderId = tenderIdRef.current;
+    if (!tenderId) return false;
+    setImporting(true);
+    try {
+      const result = await importTenderBsm(tenderId, payload);
+      if (tenderIdRef.current !== tenderId) return false;
+      const rows = withoutAuxiliary(result.items);
+      setItems(rows);
+      const present = new Set(rows.map((item) => item.id));
+      setSelectedIds((prev) => prev.filter((id) => present.has(id)));
+      message.success(
+        `Импорт: обновлено ${result.updated}, добавлено ${result.added}, без изменений ${result.unchanged}, ` +
+          `пропущено ${result.skipped + fileSkipped}, повторов ${result.duplicates}`,
+      );
+      return true;
+    } catch (error) {
+      message.error(`Не удалось импортировать: ${errorText(error)}`);
+      return false;
+    } finally {
+      setImporting(false);
     }
   }, []);
 
@@ -301,6 +363,7 @@ export const useTenderBsm = () => {
     items,
     loading,
     refreshing,
+    importing,
     categoryFilter,
     setCategoryFilter,
     expenseFilter,
@@ -309,9 +372,11 @@ export const useTenderBsm = () => {
     setSelectedIds,
     units,
     costOptions,
+    costRefs,
     updateItem,
     createItem,
     deleteItems,
     refresh,
+    importRows,
   };
 };

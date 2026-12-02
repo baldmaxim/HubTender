@@ -140,6 +140,13 @@
   padding: 40px 0;
 }
 
+.emptyActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
 /* ---------- Карточки (телефон) ---------- */
 
 .cardList {
@@ -264,6 +271,40 @@
   width: 100%;
 }
 
+/* ---------- Импорт из Excel (модалка) ---------- */
+
+.importAlert {
+  margin-top: 12px;
+}
+
+.importInfo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin-top: 12px;
+  min-width: 0;
+}
+
+.importToggle {
+  padding: 0;
+  height: auto;
+}
+
+.skipList {
+  margin: 0;
+  padding-left: 20px;
+  max-height: 200px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.importForm {
+  margin-top: 16px;
+}
+
 /* ---------- Адаптив ---------- */
 
 @media (min-width: 576px) {
@@ -337,6 +378,12 @@
   .modalRoot :global(.ant-input),
   .modalRoot :global(.ant-input-number-input),
   .modalRoot :global(.ant-select-selection-search-input) {
+    font-size: 16px;
+  }
+
+  /* Поле поиска внутри Select: правило antd (.ant-select .ant-select-selection-search-input) той же
+     специфичности идёт позже и возвращает 14px — усиливаем. */
+  .modalRoot :global(.ant-select .ant-select-selection-search .ant-select-selection-search-input) {
     font-size: 16px;
   }
 

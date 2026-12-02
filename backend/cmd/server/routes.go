@@ -307,6 +307,7 @@ func newRouter(
 		// БСМ (per-tender): снимок материалов расчёта + правки.
 		r.Get("/api/v1/tenders/{id}/bsm", d.tenderBsmH.List)
 		r.Post("/api/v1/tenders/{id}/bsm/refresh", d.tenderBsmH.Refresh)
+		r.Post("/api/v1/tenders/{id}/bsm/import", d.tenderBsmH.Import)
 		r.Post("/api/v1/tenders/{id}/bsm/items", d.tenderBsmH.CreateItem)
 		r.Patch("/api/v1/tenders/{id}/bsm/items/{itemId}", d.tenderBsmH.UpdateItem)
 		r.Post("/api/v1/tenders/{id}/bsm/items/delete", d.tenderBsmH.DeleteItems)

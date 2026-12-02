@@ -14,8 +14,9 @@ import (
 	"github.com/su10/hubtender/backend/internal/repository"
 )
 
-// БСМ (базовая стоимость материалов) по тендеру: посев строк из материалов
-// расчёта, обновление из расчёта и правки пользователя.
+// БСМ (базовая стоимость материалов) по тендеру: строки добавляются из материалов
+// расчёта выбранной затраты («Обновить из расчёта», порог по сумме), импортом из
+// Excel и вручную; правки пользователя.
 
 const (
 	tenderBsmNameMaxRunes  = 1000
@@ -353,18 +354,52 @@ func NewTenderBsmService(repo *repository.TenderBsmRepo) *TenderBsmService {
 	return &TenderBsmService{repo: repo}
 }
 
-// List возвращает строки БСМ; при первом открытии засевает их из расчёта.
+// List возвращает строки БСМ (только чтение; БСМ изначально пустая).
 func (s *TenderBsmService) List(ctx context.Context, tenderID string) ([]repository.TenderBsmItem, error) {
-	items, err := s.repo.List(ctx, tenderID, BuildTenderBsmSeed)
+	items, err := s.repo.List(ctx, tenderID)
 	if err != nil {
 		return nil, fmt.Errorf("tenderBsmService.List: %w", err)
 	}
 	return items, nil
 }
 
-// Refresh добавляет новые группы расчёта и освежает количество; правки не трогает.
-func (s *TenderBsmService) Refresh(ctx context.Context, tenderID string) (*repository.TenderBsmRefreshResult, error) {
-	res, err := s.repo.Refresh(ctx, tenderID, BuildTenderBsmSeed)
+// TenderBsmRefreshInput — тело POST …/bsm/refresh.
+type TenderBsmRefreshInput struct {
+	CostCategoryID       string `json:"cost_category_id"`
+	DetailCostCategoryID string `json:"detail_cost_category_id"`
+}
+
+// ValidateTenderBsmRefreshScope проверяет область обновления: нужен хотя бы один
+// id (оба проверяются как UUID); если переданы оба — главнее детализация.
+func ValidateTenderBsmRefreshScope(in TenderBsmRefreshInput) (repository.TenderBsmRefreshScope, error) {
+	var out repository.TenderBsmRefreshScope
+	cat, err := NormalizeTenderBsmCostID(in.CostCategoryID)
+	if err != nil {
+		return out, err
+	}
+	det, err := NormalizeTenderBsmCostID(in.DetailCostCategoryID)
+	if err != nil {
+		return out, err
+	}
+	switch {
+	case det != nil:
+		out.DetailCostCategoryID = det
+	case cat != nil:
+		out.CostCategoryID = cat
+	default:
+		return out, bsmInvalid("Выберите затрату: категорию или детализацию")
+	}
+	return out, nil
+}
+
+// Refresh добавляет новые группы расчёта выбранной затраты (дороже порога) и
+// освежает количество существующих; правки не трогает.
+func (s *TenderBsmService) Refresh(ctx context.Context, tenderID string, in TenderBsmRefreshInput) (*repository.TenderBsmRefreshResult, error) {
+	scope, err := ValidateTenderBsmRefreshScope(in)
+	if err != nil {
+		return nil, err
+	}
+	res, err := s.repo.Refresh(ctx, tenderID, scope, BuildTenderBsmSeed)
 	if err != nil {
 		return nil, fmt.Errorf("tenderBsmService.Refresh: %w", err)
 	}

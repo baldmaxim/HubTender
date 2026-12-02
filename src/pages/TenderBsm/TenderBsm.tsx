@@ -1,7 +1,7 @@
 import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import type { CSSProperties, FC } from 'react';
 import { Button, Card, Empty, Select, Table, Typography, message, theme } from 'antd';
-import { PlusOutlined } from '@ant-design/icons';
+import { ReloadOutlined, UploadOutlined } from '@ant-design/icons';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { useTableScrollY } from '../Analytics/ObjectComparison/hooks/useTableScrollY';
 import type { ITenderBsmItem } from '../../lib/api/tenderBsm';
@@ -10,6 +10,8 @@ import { TenderBsmSelectionScreen } from './components/TenderBsmSelectionScreen'
 import { TenderBsmToolbar } from './components/TenderBsmToolbar';
 import type { IExpenseOption } from './components/TenderBsmToolbar';
 import { TenderBsmItemModal } from './components/TenderBsmItemModal';
+import { TenderBsmRefreshModal } from './components/TenderBsmRefreshModal';
+import { TenderBsmImportModal } from './components/TenderBsmImportModal';
 import { TenderBsmCardList } from './components/TenderBsmCardList';
 import {
   buildTenderBsmColumns,
@@ -46,6 +48,7 @@ const TenderBsm: FC = () => {
     items,
     loading,
     refreshing,
+    importing,
     categoryFilter,
     setCategoryFilter,
     expenseFilter,
@@ -54,16 +57,20 @@ const TenderBsm: FC = () => {
     setSelectedIds,
     units,
     costOptions,
+    costRefs,
     updateItem,
     createItem,
     deleteItems,
     refresh,
+    importRows,
   } = useTenderBsm();
 
   const [searchText, setSearchText] = useState('');
   // Отложенный поиск: срочный рендер кейстрока идёт со старым списком, перефильтрация — в deferred-проходе.
   const deferredSearch = useDeferredValue(searchText);
   const [modal, setModal] = useState<IModalState>({ open: false, item: null });
+  const [refreshOpen, setRefreshOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   // Категории: порядок по минимальному category_order, '—' (без категории) в конце.
   const categoryOptions = useMemo<IExpenseOption[]>(() => {
@@ -249,10 +256,18 @@ const TenderBsm: FC = () => {
   const renderBody = () => {
     if (showEmpty) {
       return (
-        <Empty description="Материалов нет" className={styles.empty}>
-          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-            Добавить строку
-          </Button>
+        <Empty
+          description="БСМ пуста. Выберите затрату и нажмите «Обновить из расчёта» или импортируйте Excel."
+          className={styles.empty}
+        >
+          <div className={styles.emptyActions}>
+            <Button type="primary" icon={<ReloadOutlined />} onClick={() => setRefreshOpen(true)}>
+              Обновить из расчёта
+            </Button>
+            <Button icon={<UploadOutlined />} onClick={() => setImportOpen(true)}>
+              Импорт из Excel
+            </Button>
+          </div>
         </Empty>
       );
     }
@@ -295,8 +310,8 @@ const TenderBsm: FC = () => {
         searchText={searchText}
         onSearchChange={setSearchText}
         onAdd={openCreate}
-        onRefresh={() => void refresh()}
-        refreshing={refreshing}
+        onRefresh={() => setRefreshOpen(true)}
+        onImport={() => setImportOpen(true)}
         selectedCount={visibleSelectedIds.length}
         onDeleteSelected={() => void handleDeleteSelected()}
         onExport={handleExport}
@@ -304,6 +319,23 @@ const TenderBsm: FC = () => {
         totalCount={items.length}
       />
       {renderBody()}
+      <TenderBsmRefreshModal
+        open={refreshOpen}
+        costRefs={costRefs}
+        defaultDetailId={defaultCostId}
+        defaultCategoryName={categoryFilter && categoryFilter !== EXPENSE_NONE ? categoryFilter : null}
+        confirmLoading={refreshing}
+        onCancel={() => setRefreshOpen(false)}
+        onSubmit={refresh}
+      />
+      <TenderBsmImportModal
+        open={importOpen}
+        costRefs={costRefs}
+        defaultDetailId={defaultCostId}
+        confirmLoading={importing}
+        onCancel={() => setImportOpen(false)}
+        onSubmit={importRows}
+      />
       <TenderBsmItemModal
         open={modal.open}
         item={modal.item}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -16,11 +17,12 @@ import (
 )
 
 // БСМ (базовая стоимость материалов) по тендеру — public.tender_bsm_items.
-// Строки = снимок материалов расчёта (посев при первом открытии) + правки
-// пользователя. Чистая функция группировки (services.BuildTenderBsmSeed)
-// передаётся в репозиторий аргументом: чтение расчёта, посев и запись должны
-// идти в ОДНОЙ транзакции под advisory-локом тендера, а services импортирует
-// repository, не наоборот.
+// Строки изначально отсутствуют: их добавляют «Обновить из расчёта» (по выбранной
+// затрате, только группы дороже порога), импорт из Excel и ручное добавление.
+// Чистые функции (services.BuildTenderBsmSeed, services.PlanTenderBsmImport)
+// передаются в репозиторий аргументом: чтение данных, план и запись должны идти в
+// ОДНОЙ транзакции под advisory-локом тендера, а services импортирует repository,
+// не наоборот.
 
 var (
 	// ErrTenderBsmTenderNotFound — тендера нет (404).
@@ -36,6 +38,23 @@ const (
 	bsmFKTender = "tender_bsm_items_tender_id_fkey"
 	bsmFKCost   = "tender_bsm_items_detail_cost_category_id_fkey"
 )
+
+// TenderBsmMinGroupSum — порог, ₽: НОВАЯ группа расчёта добавляется в БСМ, только
+// если round(количество × цена, 2) строго больше него.
+const TenderBsmMinGroupSum = 1_000_000
+
+// TenderBsmGroupAboveMinSum — сумма группы (количество × цена, до копеек) строго
+// больше TenderBsmMinGroupSum.
+func TenderBsmGroupAboveMinSum(quantity, pricePerUnit float64) bool {
+	return math.Round(quantity*pricePerUnit*100)/100 > TenderBsmMinGroupSum
+}
+
+// TenderBsmRefreshScope — затрата, из которой подтягивается расчёт. Заполнено
+// ровно одно поле: детализация главнее категории.
+type TenderBsmRefreshScope struct {
+	CostCategoryID       *string
+	DetailCostCategoryID *string
+}
 
 // TenderBsmSourceRow — материал расчёта (строка boq_items) для посева.
 type TenderBsmSourceRow struct {
@@ -102,6 +121,55 @@ type TenderBsmRefreshResult struct {
 	Obsolete int             `json:"obsolete"`
 }
 
+// TenderBsmImportRow — проверенная строка файла импорта (единица и ссылка могут быть пустыми).
+type TenderBsmImportRow struct {
+	Name         string
+	UnitCode     string
+	PricePerUnit float64
+	QuoteLink    *string
+}
+
+// TenderBsmVisibleRow — видимая строка БСМ тендера, с которой сопоставляется импорт.
+type TenderBsmVisibleRow struct {
+	ID           string
+	Name         string
+	UnitCode     string
+	PricePerUnit float64
+	QuoteLink    *string
+}
+
+// TenderBsmImportUpdate — правка существующей строки; nil-поле не меняется.
+type TenderBsmImportUpdate struct {
+	ID           string
+	PricePerUnit *float64
+	UnitCode     *string
+	QuoteLink    *string
+}
+
+// TenderBsmImportPlan — что сделать при импорте и счётчики для ответа.
+type TenderBsmImportPlan struct {
+	Updates    []TenderBsmImportUpdate
+	Inserts    []TenderBsmImportRow
+	Added      int
+	Updated    int
+	Unchanged  int
+	Skipped    int
+	Duplicates int
+}
+
+// TenderBsmImportPlanner строит план импорта по видимым строкам и строкам файла.
+type TenderBsmImportPlanner func(existing []TenderBsmVisibleRow, rows []TenderBsmImportRow) TenderBsmImportPlan
+
+// TenderBsmImportResult — итог импорта: весь видимый список и счётчики.
+type TenderBsmImportResult struct {
+	Items      []TenderBsmItem `json:"items"`
+	Added      int             `json:"added"`
+	Updated    int             `json:"updated"`
+	Unchanged  int             `json:"unchanged"`
+	Skipped    int             `json:"skipped"`
+	Duplicates int             `json:"duplicates"`
+}
+
 // TenderBsmCreate — проверенные данные ручной строки.
 type TenderBsmCreate struct {
 	Name                 string
@@ -152,28 +220,29 @@ func (r *TenderBsmRepo) begin(ctx context.Context, tenderID string) (pgx.Tx, err
 	return tx, nil
 }
 
-// List возвращает живые строки БСМ тендера. Если у тендера нет НИ ОДНОЙ строки
-// (включая удалённые) — сначала сеет их из расчёта.
-func (r *TenderBsmRepo) List(ctx context.Context, tenderID string, build TenderBsmSeedBuilder) ([]TenderBsmItem, error) {
+// tenderExists — тендер есть (иначе 404, а не пустой список).
+func tenderExists(ctx context.Context, tx pgx.Tx, tenderID string) error {
+	var ok bool
+	if err := tx.QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM public.tenders WHERE id = $1::uuid)`, tenderID).Scan(&ok); err != nil {
+		return fmt.Errorf("tender exists: %w", err)
+	}
+	if !ok {
+		return ErrTenderBsmTenderNotFound
+	}
+	return nil
+}
+
+// List возвращает живые строки БСМ тендера. Только чтение: БСМ изначально пустая.
+func (r *TenderBsmRepo) List(ctx context.Context, tenderID string) ([]TenderBsmItem, error) {
 	tx, err := r.begin(ctx, tenderID)
 	if err != nil {
 		return nil, fmt.Errorf("tenderBsmRepo.List: %w", err)
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
-	var hasRows bool
-	if err := tx.QueryRow(ctx,
-		`SELECT EXISTS (SELECT 1 FROM public.tender_bsm_items WHERE tender_id = $1::uuid)`, tenderID).Scan(&hasRows); err != nil {
-		return nil, fmt.Errorf("tenderBsmRepo.List: exists: %w", err)
-	}
-	if !hasRows {
-		groups, err := loadBsmGroups(ctx, tx, tenderID, build)
-		if err != nil {
-			return nil, fmt.Errorf("tenderBsmRepo.List: %w", err)
-		}
-		if _, err := upsertBsmGroups(ctx, tx, tenderID, groups, false); err != nil {
-			return nil, fmt.Errorf("tenderBsmRepo.List: seed: %w", err)
-		}
+	if err := tenderExists(ctx, tx, tenderID); err != nil {
+		return nil, err
 	}
 	items, err := queryBsmItems(ctx, tx, tenderID, nil)
 	if err != nil {
@@ -185,23 +254,27 @@ func (r *TenderBsmRepo) List(ctx context.Context, tenderID string, build TenderB
 	return items, nil
 }
 
-// Refresh пересчитывает группы расчёта: добавляет новые, освежает количество и
-// число позиций существующих (имя, единицу, цену и ссылку НЕ трогает, удалённые
-// не воскрешает), а выпавшие из расчёта посеянные строки обнуляет по количеству.
-// Ранее посеянные вспомогательные строки скрыты и в счётчики не входят.
-func (r *TenderBsmRepo) Refresh(ctx context.Context, tenderID string, build TenderBsmSeedBuilder) (*TenderBsmRefreshResult, error) {
+// Refresh пересчитывает группы расчёта ВЫБРАННОЙ затраты (детализации или всех
+// детализаций категории). Новые группы вставляются, только если сумма
+// (количество × цена) больше TenderBsmMinGroupSum. Существующие живые строки
+// получают новые quantity/usage_count/material_type независимо от порога (имя,
+// единицу, цену и ссылку НЕ трогает); удалённые не трогаются и не воскрешаются.
+// Выпавшими считаются живые посеянные строки ЭТОЙ ЖЕ затраты, ключей которых нет
+// среди ВСЕХ групп области (в том числе ниже порога): им обнуляется количество.
+// Строки других затрат и ранее посеянные вспомогательные в счётчики не входят.
+func (r *TenderBsmRepo) Refresh(ctx context.Context, tenderID string, scope TenderBsmRefreshScope, build TenderBsmSeedBuilder) (*TenderBsmRefreshResult, error) {
 	tx, err := r.begin(ctx, tenderID)
 	if err != nil {
 		return nil, fmt.Errorf("tenderBsmRepo.Refresh: %w", err)
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
-	groups, err := loadBsmGroups(ctx, tx, tenderID, build)
+	groups, err := loadBsmGroups(ctx, tx, tenderID, scope, build)
 	if err != nil {
 		return nil, fmt.Errorf("tenderBsmRepo.Refresh: %w", err)
 	}
 	res := &TenderBsmRefreshResult{}
-	flags, err := upsertBsmGroups(ctx, tx, tenderID, groups, true)
+	flags, err := upsertBsmGroups(ctx, tx, tenderID, groups)
 	if err != nil {
 		return nil, fmt.Errorf("tenderBsmRepo.Refresh: upsert: %w", err)
 	}
@@ -213,8 +286,8 @@ func (r *TenderBsmRepo) Refresh(ctx context.Context, tenderID string, build Tend
 		}
 	}
 
-	// Пустой срез не должен превращаться в NULL: NOT (x = ANY(NULL)) — NULL, и
-	// «выпавшими» не стала бы ни одна строка.
+	// Ключи — ВСЕХ групп области (до порога). Пустой срез не должен превращаться в
+	// NULL: NOT (x = ANY(NULL)) — NULL, и «выпавшей» не стала бы ни одна строка.
 	keys := make([]string, 0, len(groups))
 	for _, g := range groups {
 		keys = append(keys, g.SeedKey)
@@ -227,7 +300,11 @@ func (r *TenderBsmRepo) Refresh(ctx context.Context, tenderID string, build Tend
 		   AND deleted_at IS NULL
 		   AND material_type IS DISTINCT FROM 'вспомогат.'
 		   AND NOT (seed_key = ANY(COALESCE($2::text[], '{}'::text[])))
-		   AND (quantity IS DISTINCT FROM 0 OR usage_count <> 0)`, tenderID, keys)
+		   AND (quantity IS DISTINCT FROM 0 OR usage_count <> 0)
+		   AND (($3::uuid IS NOT NULL AND detail_cost_category_id = $3::uuid)
+		     OR ($3::uuid IS NULL AND detail_cost_category_id IN
+		           (SELECT id FROM public.detail_cost_categories WHERE cost_category_id = $4::uuid)))`,
+		tenderID, keys, scope.DetailCostCategoryID, scope.CostCategoryID)
 	if err != nil {
 		return nil, fmt.Errorf("tenderBsmRepo.Refresh: obsolete: %w", err)
 	}
@@ -241,6 +318,112 @@ func (r *TenderBsmRepo) Refresh(ctx context.Context, tenderID string, build Tend
 		return nil, fmt.Errorf("tenderBsmRepo.Refresh: commit: %w", err)
 	}
 	return res, nil
+}
+
+// Import сопоставляет строки файла с видимыми строками БСМ (план строит plan),
+// обновляет совпавшие и добавляет новые ручные строки — в одной транзакции под
+// advisory-локом тендера. SQL пакетный (unnest), не по строке.
+func (r *TenderBsmRepo) Import(ctx context.Context, tenderID string, costID *string, rows []TenderBsmImportRow, plan TenderBsmImportPlanner) (*TenderBsmImportResult, error) {
+	tx, err := r.begin(ctx, tenderID)
+	if err != nil {
+		return nil, fmt.Errorf("tenderBsmRepo.Import: %w", err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+
+	if err := tenderExists(ctx, tx, tenderID); err != nil {
+		return nil, err
+	}
+	existing, err := loadBsmVisibleRows(ctx, tx, tenderID)
+	if err != nil {
+		return nil, fmt.Errorf("tenderBsmRepo.Import: %w", err)
+	}
+	p := plan(existing, rows)
+
+	if len(p.Updates) > 0 {
+		ids := make([]string, len(p.Updates))
+		prices := make([]*string, len(p.Updates))
+		units := make([]*string, len(p.Updates))
+		links := make([]*string, len(p.Updates))
+		for i, u := range p.Updates {
+			ids[i], units[i], links[i] = u.ID, u.UnitCode, u.QuoteLink
+			if u.PricePerUnit != nil {
+				s := formatBsmNumber(*u.PricePerUnit)
+				prices[i] = &s
+			}
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE public.tender_bsm_items i
+			   SET price_per_unit = COALESCE(t.price::numeric, i.price_per_unit),
+			       unit_code = COALESCE(t.unit, i.unit_code),
+			       quote_link = COALESCE(t.link, i.quote_link),
+			       updated_at = now()
+			  FROM unnest($2::uuid[], $3::text[], $4::text[], $5::text[]) AS t(id, price, unit, link)
+			 WHERE i.id = t.id AND i.tender_id = $1::uuid AND i.deleted_at IS NULL`,
+			tenderID, ids, prices, units, links); err != nil {
+			return nil, fmt.Errorf("tenderBsmRepo.Import: update: %w", err)
+		}
+	}
+
+	if len(p.Inserts) > 0 {
+		names := make([]string, len(p.Inserts))
+		units := make([]string, len(p.Inserts))
+		prices := make([]string, len(p.Inserts))
+		links := make([]*string, len(p.Inserts))
+		for i, in := range p.Inserts {
+			names[i], units[i], prices[i], links[i] = in.Name, in.UnitCode, formatBsmNumber(in.PricePerUnit), in.QuoteLink
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO public.tender_bsm_items
+			  (tender_id, seed_key, detail_cost_category_id, name, unit_code, price_per_unit, quote_link, quantity, usage_count)
+			SELECT $1::uuid, NULL, $2::uuid, t.name, t.unit, t.price::numeric, t.link, NULL, 0
+			  FROM unnest($3::text[], $4::text[], $5::text[], $6::text[]) AS t(name, unit, price, link)`,
+			tenderID, costID, names, units, prices, links); err != nil {
+			var pgErr *pgconn.PgError
+			if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+				switch pgErr.ConstraintName {
+				case bsmFKCost:
+					return nil, ErrTenderBsmCostNotFound
+				case bsmFKTender:
+					return nil, ErrTenderBsmTenderNotFound
+				}
+			}
+			return nil, fmt.Errorf("tenderBsmRepo.Import: insert: %w", err)
+		}
+	}
+
+	res := &TenderBsmImportResult{
+		Added: p.Added, Updated: p.Updated, Unchanged: p.Unchanged, Skipped: p.Skipped, Duplicates: p.Duplicates,
+	}
+	if res.Items, err = queryBsmItems(ctx, tx, tenderID, nil); err != nil {
+		return nil, fmt.Errorf("tenderBsmRepo.Import: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("tenderBsmRepo.Import: commit: %w", err)
+	}
+	return res, nil
+}
+
+// loadBsmVisibleRows — живые невспомогательные строки тендера для сопоставления импорта.
+func loadBsmVisibleRows(ctx context.Context, tx pgx.Tx, tenderID string) ([]TenderBsmVisibleRow, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT id::text, name, unit_code, price_per_unit::float8, quote_link
+		  FROM public.tender_bsm_items
+		 WHERE tender_id = $1::uuid AND deleted_at IS NULL
+		   AND material_type IS DISTINCT FROM 'вспомогат.'
+		 ORDER BY id`, tenderID)
+	if err != nil {
+		return nil, fmt.Errorf("visible rows: %w", err)
+	}
+	defer rows.Close()
+	var out []TenderBsmVisibleRow
+	for rows.Next() {
+		var v TenderBsmVisibleRow
+		if err := rows.Scan(&v.ID, &v.Name, &v.UnitCode, &v.PricePerUnit, &v.QuoteLink); err != nil {
+			return nil, fmt.Errorf("scan visible row: %w", err)
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
 }
 
 // Create добавляет ручную строку (seed_key NULL, количество NULL).
@@ -351,8 +534,9 @@ func commitBsmItem(ctx context.Context, tx pgx.Tx, tenderID, itemID, op string) 
 	return &items[0], nil
 }
 
-// loadBsmGroups читает курсы тендера и материалы расчёта и строит группы.
-func loadBsmGroups(ctx context.Context, tx pgx.Tx, tenderID string, build TenderBsmSeedBuilder) ([]TenderBsmSeedGroup, error) {
+// loadBsmGroups читает курсы тендера и материалы расчёта выбранной затраты и
+// строит группы.
+func loadBsmGroups(ctx context.Context, tx pgx.Tx, tenderID string, scope TenderBsmRefreshScope, build TenderBsmSeedBuilder) ([]TenderBsmSeedGroup, error) {
 	var rates calc.CurrencyRates
 	err := tx.QueryRow(ctx,
 		`SELECT usd_rate::float8, eur_rate::float8, cny_rate::float8 FROM public.tenders WHERE id = $1::uuid`, tenderID,
@@ -377,7 +561,10 @@ func loadBsmGroups(ctx context.Context, tx pgx.Tx, tenderID string, build Tender
 		FROM public.boq_items bi
 		LEFT JOIN public.material_names mn ON mn.id = bi.material_name_id
 		WHERE bi.tender_id = $1::uuid AND bi.boq_item_type IN ('мат','суб-мат','мат-комп.')
-		ORDER BY bi.id`, tenderID)
+		  AND (($2::uuid IS NOT NULL AND bi.detail_cost_category_id = $2::uuid)
+		    OR ($2::uuid IS NULL AND bi.detail_cost_category_id IN
+		          (SELECT id FROM public.detail_cost_categories WHERE cost_category_id = $3::uuid)))
+		ORDER BY bi.id`, tenderID, scope.DetailCostCategoryID, scope.CostCategoryID)
 	if err != nil {
 		return nil, fmt.Errorf("source materials: %w", err)
 	}
@@ -399,12 +586,12 @@ func loadBsmGroups(ctx context.Context, tx pgx.Tx, tenderID string, build Tender
 	return build(src, rates), nil
 }
 
-// upsertBsmGroups вставляет группы расчёта. refresh=false — только вставка
-// (ON CONFLICT DO NOTHING, первичный посев). refresh=true — существующие живые
-// строки получают новые quantity/usage_count/material_type, но только если что-то
-// из них реально изменилось. Возвращает по элементу на каждую вставленную
-// (true) или обновлённую (false) строку.
-func upsertBsmGroups(ctx context.Context, tx pgx.Tx, tenderID string, groups []TenderBsmSeedGroup, refresh bool) ([]bool, error) {
+// upsertBsmGroups вставляет НОВЫЕ группы расчёта выше порога TenderBsmMinGroupSum;
+// существующие живые строки (ключ уже есть в таблице) получают новые
+// quantity/usage_count/material_type независимо от порога, но только если что-то
+// из них реально изменилось; удалённые не трогаются. Возвращает по элементу на
+// каждую вставленную (true) или обновлённую (false) строку.
+func upsertBsmGroups(ctx context.Context, tx pgx.Tx, tenderID string, groups []TenderBsmSeedGroup) ([]bool, error) {
 	if len(groups) == 0 {
 		return nil, nil
 	}
@@ -418,22 +605,14 @@ func upsertBsmGroups(ctx context.Context, tx pgx.Tx, tenderID string, groups []T
 	prices := make([]string, len(groups))
 	links := make([]*string, len(groups))
 	counts := make([]int32, len(groups))
+	above := make([]bool, len(groups))
 	for i, g := range groups {
 		keys[i], mnIDs[i], dccIDs[i], mTypes[i] = g.SeedKey, g.MaterialNameID, g.DetailCostCategoryID, g.MaterialType
 		names[i], units[i], links[i], counts[i] = g.Name, g.UnitCode, g.QuoteLink, int32(g.UsageCount)
 		qtys[i], prices[i] = formatBsmNumber(g.Quantity), formatBsmNumber(g.PricePerUnit)
+		above[i] = TenderBsmGroupAboveMinSum(g.Quantity, g.PricePerUnit)
 	}
 
-	conflict := `ON CONFLICT (tender_id, seed_key) DO NOTHING`
-	if refresh {
-		conflict = `ON CONFLICT (tender_id, seed_key) DO UPDATE
-			SET quantity = EXCLUDED.quantity, usage_count = EXCLUDED.usage_count,
-			    material_type = EXCLUDED.material_type, updated_at = now()
-			WHERE public.tender_bsm_items.deleted_at IS NULL
-			  AND (public.tender_bsm_items.quantity IS DISTINCT FROM EXCLUDED.quantity
-			    OR public.tender_bsm_items.usage_count IS DISTINCT FROM EXCLUDED.usage_count
-			    OR public.tender_bsm_items.material_type IS DISTINCT FROM EXCLUDED.material_type)`
-	}
 	rows, err := tx.Query(ctx, `
 		INSERT INTO public.tender_bsm_items
 		  (tender_id, seed_key, material_name_id, detail_cost_category_id, material_type,
@@ -441,11 +620,19 @@ func upsertBsmGroups(ctx context.Context, tx pgx.Tx, tenderID string, groups []T
 		SELECT $1::uuid, t.seed_key, t.mn::uuid, t.dcc::uuid, t.mt::public.material_type,
 		       t.name, t.unit, t.qty::numeric, t.price::numeric, t.link, t.cnt
 		  FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[],
-		              $8::text[], $9::text[], $10::text[], $11::int[])
-		       AS t(seed_key, mn, dcc, mt, name, unit, qty, price, link, cnt)
-		`+conflict+`
+		              $8::text[], $9::text[], $10::text[], $11::int[], $12::bool[])
+		       AS t(seed_key, mn, dcc, mt, name, unit, qty, price, link, cnt, above)
+		 WHERE t.above OR EXISTS (SELECT 1 FROM public.tender_bsm_items e
+		                           WHERE e.tender_id = $1::uuid AND e.seed_key = t.seed_key)
+		ON CONFLICT (tender_id, seed_key) DO UPDATE
+			SET quantity = EXCLUDED.quantity, usage_count = EXCLUDED.usage_count,
+			    material_type = EXCLUDED.material_type, updated_at = now()
+			WHERE public.tender_bsm_items.deleted_at IS NULL
+			  AND (public.tender_bsm_items.quantity IS DISTINCT FROM EXCLUDED.quantity
+			    OR public.tender_bsm_items.usage_count IS DISTINCT FROM EXCLUDED.usage_count
+			    OR public.tender_bsm_items.material_type IS DISTINCT FROM EXCLUDED.material_type)
 		RETURNING (xmax = 0) AS inserted`,
-		tenderID, keys, mnIDs, dccIDs, mTypes, names, units, qtys, prices, links, counts)
+		tenderID, keys, mnIDs, dccIDs, mTypes, names, units, qtys, prices, links, counts, above)
 	if err != nil {
 		return nil, err
 	}
