@@ -48,14 +48,8 @@ const perUnit = (value: number, divider: number): number | '' => (divider ? valu
 /**
  * Блок из 12 колонок (6 типов + 3 итога + 3 «за единицу»).
  * `zeroBlank` — печатать нули пустыми ячейками (строки локализаций и деталей).
- * `withPerUnit=false` — не выводить «за единицу» (строки локализаций).
  */
-function costBlock(
-  s: CostSums,
-  volume: number,
-  zeroBlank: boolean,
-  withPerUnit: boolean
-): (string | number)[] {
+function costBlock(s: CostSums, volume: number, zeroBlank: boolean): (string | number)[] {
   const w = totalWorks(s);
   const m = totalMaterials(s);
   const t = w + m;
@@ -70,9 +64,9 @@ function costBlock(
     cell(w),
     cell(m),
     cell(t),
-    withPerUnit ? perUnit(w, volume) : '',
-    withPerUnit ? perUnit(m, volume) : '',
-    withPerUnit ? perUnit(t, volume) : '',
+    perUnit(w, volume),
+    perUnit(m, volume),
+    perUnit(t, volume),
   ];
 }
 
@@ -200,15 +194,14 @@ export function buildExportData(
   ): void => {
     const { direct, commercial } = splitBlocks(row);
     const zeroBlank = type === 'location' || type === 'detail';
-    const withPerUnit = type !== 'location';
     const commTotal = grandTotal(commercial);
     exportData.push([
       label,
       location,
       volumeCell,
       unit,
-      ...costBlock(direct, volume, zeroBlank, withPerUnit),
-      ...costBlock(commercial, volume, zeroBlank, withPerUnit),
+      ...costBlock(direct, volume, zeroBlank),
+      ...costBlock(commercial, volume, zeroBlank),
       areaSp && commTotal ? commTotal / areaSp : '',
     ]);
     rowTypes.push(type);
@@ -276,7 +269,18 @@ export function buildExportData(
     sortedChildren.forEach((child) => {
       if (child.is_location && child.total_cost > 0) {
         const locationNum = `${catNum}.${String(detailIndex).padStart(2, '0')}.`;
-        emitRow(`${locationNum} ${child.location_name}`, '', '', '', child, 0, 'location', level + 1);
+        // Объём локализации — групповой объём, введённый на странице (МОП ПЧ, МОП НЧ…)
+        const locationVolume = child.volume || 0;
+        emitRow(
+          `${locationNum} ${child.location_name}`,
+          '',
+          locationVolume || '',
+          locationVolume ? 'м2' : '',
+          child,
+          locationVolume,
+          'location',
+          level + 1
+        );
 
         // Детали внутри локализации
         let locationDetailIndex = 1;
