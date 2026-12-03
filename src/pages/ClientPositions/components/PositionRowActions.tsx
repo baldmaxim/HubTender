@@ -36,6 +36,7 @@ interface PositionRowActionsProps {
   onTogglePositionDeleteSelection?: (positionId: string, event: React.MouseEvent) => void;
   onCopyPosition: (positionId: string, event: React.MouseEvent) => void;
   onCopyNote: (positionId: string, noteValue: string | null, event: React.MouseEvent) => void;
+  onClearNote: (positionId: string, event: React.MouseEvent) => void;
   onOpenAdditionalModal: (parentId: string, event: React.MouseEvent) => void;
   onDeleteAdditionalPosition: (positionId: string, positionName: string, event: React.MouseEvent) => void;
   onStartDeleteSelection: (positionId: string, event: React.MouseEvent) => void;
@@ -67,6 +68,7 @@ export const PositionRowActions: React.FC<PositionRowActionsProps> = ({
   onTogglePositionDeleteSelection,
   onCopyPosition,
   onCopyNote,
+  onClearNote,
   onOpenAdditionalModal,
   onDeleteAdditionalPosition,
   onStartDeleteSelection,
@@ -214,6 +216,17 @@ export const PositionRowActions: React.FC<PositionRowActionsProps> = ({
               </Tag>
             </Tooltip>
           </div>
+
+          {/* Колонка 2б: очистка примечания ГП (лист и раздел, если примечание заполнено) */}
+          {record.manual_note?.trim() && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <Tooltip title="Очистить примечание ГП" {...tooltipColor}>
+                <Tag color="purple" style={actionStyle} onClick={(e) => { e.stopPropagation(); onClearNote(record.id, e); }}>
+                  <DeleteOutlined />
+                </Tag>
+              </Tooltip>
+            </div>
+          )}
 
           {/* Колонка 3: удаление строк заказчика сверху, понижение уровня снизу */}
           {(canDeletePositions || canChangeLevel) && (

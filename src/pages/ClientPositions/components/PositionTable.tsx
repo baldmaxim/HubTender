@@ -47,6 +47,7 @@ interface PositionTableProps {
   onToggleSelection: (positionId: string, event: React.MouseEvent) => void;
   onBulkPaste: () => void;
   onCopyNote: (positionId: string, noteValue: string | null, event: React.MouseEvent) => void;
+  onClearNote: (positionId: string, event: React.MouseEvent) => void;
   onPasteNote: (positionId: string, event: React.MouseEvent) => void;
   onBulkPasteNote: () => void;
   isDeleteSelectionMode?: boolean;
@@ -106,6 +107,7 @@ export const PositionTable: React.FC<PositionTableProps> = ({
   onToggleSelection,
   onBulkPaste,
   onCopyNote,
+  onClearNote,
   onPasteNote,
   onBulkPasteNote,
   isDeleteSelectionMode = false,
@@ -391,6 +393,7 @@ export const PositionTable: React.FC<PositionTableProps> = ({
               onTogglePositionDeleteSelection={onTogglePositionDeleteSelection}
               onCopyPosition={onCopyPosition}
               onCopyNote={onCopyNote}
+              onClearNote={onClearNote}
               onOpenAdditionalModal={onOpenAdditionalModal}
               onDeleteAdditionalPosition={onDeleteAdditionalPosition}
               onStartDeleteSelection={onStartDeleteSelection}
@@ -421,6 +424,7 @@ export const PositionTable: React.FC<PositionTableProps> = ({
     onPastePosition,
     onToggleSelection,
     onCopyNote,
+    onClearNote,
     onPasteNote,
     isDeleteSelectionMode,
     selectedDeleteIds,

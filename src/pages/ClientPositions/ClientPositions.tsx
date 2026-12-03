@@ -9,6 +9,7 @@ import { setRow as seedPositionRow } from '../../lib/cache/positionRowCache';
 import { useAuth } from '../../contexts/AuthContext';
 import { useClientPositions } from './hooks/useClientPositions';
 import { usePositionActions } from './hooks/usePositionActions';
+import { useClearPositionNote } from './hooks/useClearPositionNote';
 import { usePositionDelete } from './hooks/usePositionDelete';
 import { usePositionFilters } from './hooks/usePositionFilters';
 import { useUndoableSet } from './hooks/useUndoableSet';
@@ -124,6 +125,8 @@ const ClientPositions: React.FC = () => {
     undoTargetSelection,
     undoDeleteSelection,
   } = usePositionActions(clientPositions, setClientPositions, setLoading, fetchClientPositions, applyLocalBoqClear, applyLocalNoteUpdate, applyLocalPositionRemove, currentTheme, isReadOnlyByDeadline);
+
+  const { handleClearNote } = useClearPositionNote(setLoading, applyLocalNoteUpdate, currentTheme, isReadOnlyByDeadline);
 
   const {
     isPositionDeleteMode,
@@ -534,6 +537,7 @@ const ClientPositions: React.FC = () => {
           onToggleSelection={handleToggleSelection}
           onBulkPaste={() => handleBulkPaste(selectedTenderId)}
           onCopyNote={handleCopyNote}
+          onClearNote={(positionId, event) => handleClearNote(positionId, event, selectedTenderId)}
           onPasteNote={(positionId, event) => handlePasteNote(positionId, event, selectedTenderId)}
           onBulkPasteNote={() => handleBulkPasteNote(selectedTenderId)}
           isDeleteSelectionMode={isDeleteSelectionMode}
