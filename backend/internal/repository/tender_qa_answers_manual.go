@@ -91,13 +91,7 @@ func (r *TenderQARepo) AddManualAnswer(ctx context.Context, tenderNumber, questi
 	return out, nil
 }
 
-// advanceManualAnswerStatus: ответ пришёл — значит вопрос был задан, поэтому draft/review тоже → answered.
-// Переиспользует advanceQuestionStatus (UPDATE + row_version+1): для непосланных вопросов он
-// вызывается как для ready, остальная логика (answered не меняется) общая.
+// advanceManualAnswerStatus: ручной ответ всегда полный; draft/review → answered (см. advanceAnsweredStatus).
 func advanceManualAnswerStatus(ctx context.Context, tx pgx.Tx, userID, questionID, current string) (string, error) {
-	effective := current
-	if current == QAStatusDraft || current == QAStatusReview {
-		effective = QAStatusReady
-	}
-	return advanceQuestionStatus(ctx, tx, userID, questionID, "full", effective)
+	return advanceAnsweredStatus(ctx, tx, userID, questionID, "full", current)
 }

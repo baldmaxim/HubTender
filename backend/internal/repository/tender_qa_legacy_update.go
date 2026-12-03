@@ -110,7 +110,7 @@ func (g *legacyRun) updateAnswer(q *qaxlsx.LegacyQuestion, qid string) (string, 
 	g.res.Updated.Answers++
 	if _, err := g.tx.Exec(g.ctx, `
 		UPDATE public.tender_qa_questions SET status = 'answered', row_version = row_version + 1, updated_at = now()
-		WHERE id = $1::uuid AND status IN ('review', 'sent', 'partial')`, qid); err != nil {
+		WHERE id = $1::uuid AND status IN ('draft', 'review', 'ready', 'sent', 'partial')`, qid); err != nil {
 		return "", fmt.Errorf("tenderQA.ApplyLegacy answered status %q: %w", q.Key, err)
 	}
 	return g.answerOf[qid], nil

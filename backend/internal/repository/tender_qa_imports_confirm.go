@@ -226,7 +226,7 @@ func confirmOneRow(ctx context.Context, tx pgx.Tx, tenderNumber, userID, sourceI
 				}
 			}
 		}
-		next, err := advanceQuestionStatus(ctx, tx, userID, qid, row.Kind, qlocks[qid].Status)
+		next, err := advanceAnsweredStatus(ctx, tx, userID, qid, row.Kind, qlocks[qid].Status)
 		if err != nil {
 			return err
 		}
@@ -312,6 +312,17 @@ func linkQuestionAnswer(ctx context.Context, tx pgx.Tx, answerID, questionID str
 		return false, fmt.Errorf("tenderQA.Confirm link: %w", err)
 	}
 	return prev != nil, nil
+}
+
+// advanceAnsweredStatus: ответ пришёл — значит вопрос был задан, поэтому draft/review считаются ready
+// (иначе вопрос с ответом остался бы «Без ответа»). Дальше обычная логика advanceQuestionStatus;
+// closed/withdrawn не меняются.
+func advanceAnsweredStatus(ctx context.Context, tx pgx.Tx, userID, questionID, kind, current string) (string, error) {
+	effective := current
+	if current == QAStatusDraft || current == QAStatusReview {
+		effective = QAStatusReady
+	}
+	return advanceQuestionStatus(ctx, tx, userID, questionID, kind, effective)
 }
 
 // advanceQuestionStatus: full → answered, partial → partial (answered не понижается);

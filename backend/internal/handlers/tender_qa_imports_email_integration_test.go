@@ -186,3 +186,30 @@ func TestTenderQAIntegration_ImportConfirmDoesNotDowngradeAnswered(t *testing.T)
 		t.Fatalf("статус после full и partial в одном confirm: %s", st)
 	}
 }
+
+// Ответ пришёл — вопрос был задан: подтверждение импорта двигает и draft, и review (раньше они оставались «Без ответа»).
+func TestTenderQAIntegration_ImportConfirmAdvancesDraftAndReview(t *testing.T) {
+	f := newQAFixture(t)
+	cases := []struct{ name, status, kind, want string }{
+		{"draft+full", "draft", "full", "answered"},
+		{"review+full", "review", "full", "answered"},
+		{"review+partial", "review", "partial", "partial"},
+		{"draft+partial", "draft", "partial", "partial"},
+	}
+	for _, c := range cases {
+		q := f.createQuestion(f.alice, f.number, "Вопрос "+c.name, nil)
+		f.exec(`UPDATE public.tender_qa_questions SET status = $2 WHERE id = $1::uuid`, q.ID, c.status)
+		mail, _ := f.postEmail(f.number, map[string]any{"text": "1. Ответ по вопросу " + c.name})
+		if len(mail.Rows) != 1 {
+			t.Fatalf("%s: строк %d", c.name, len(mail.Rows))
+		}
+		f.do(f.coord, http.MethodPatch, f.base(f.number)+"/imports/"+mail.Source.ID+"/rows/"+mail.Rows[0].ID,
+			map[string]any{"question_ids": []string{q.ID}, "answer_kind": c.kind}).want(t, http.StatusOK)
+		if res := f.confirm(mail.Source.ID, mail.Rows, f.number); res.Created != 1 {
+			t.Fatalf("%s: confirm %+v", c.name, res)
+		}
+		if got := f.questionStatus(f.number, q.ID); got != c.want {
+			t.Fatalf("%s: статус %s, ожидался %s", c.name, got, c.want)
+		}
+	}
+}
