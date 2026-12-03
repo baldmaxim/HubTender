@@ -125,8 +125,8 @@ export const ImportModal: FC<IImportModalProps> = ({ open, ctx, sourceId, onClos
     <Modal
       open={open}
       onCancel={onClose}
-      className={styles.fullModal}
-      width="min(1280px, 100vw)"
+      className={`${styles.fullModal} ${styles.fullScreen}`}
+      width="100%"
       title="Загрузить ответы"
       footer={null}
       maskClosable={false}

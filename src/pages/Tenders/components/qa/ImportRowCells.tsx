@@ -17,7 +17,7 @@ interface ICellProps {
 const RowImage: FC<{ tenderNumber: string; image: IQaAttachmentMeta }> = ({ tenderNumber, image }) => {
   const { url, failed } = useQaAttachmentBlobUrl(tenderNumber, image.id);
   if (failed) return <span className={styles.muted}>{image.file_name}: превью недоступно</span>;
-  if (!url) return <span className={styles.muted}>Загрузка…</span>;
+  if (!url) return <div className={styles.imageSlot}>Загрузка…</div>;
   return <Image src={url} alt={image.file_name} width={96} height={96} />;
 };
 
@@ -88,7 +88,6 @@ export const ImportQuestionCell: FC<ICellProps> = ({ row, editing }) => {
       showSearch
       allowClear
       optionFilterProp="label"
-      maxTagCount="responsive"
       placeholder="Выберите вопрос"
       notFoundContent="Вопросов не найдено"
       onChange={(ids: string[]) =>

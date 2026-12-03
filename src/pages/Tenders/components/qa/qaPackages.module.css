@@ -176,6 +176,23 @@
   border-radius: var(--qa-radius);
 }
 
+.imageSlot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 96px;
+  border: 1px dashed var(--qa-border);
+  border-radius: var(--qa-radius);
+  color: var(--qa-muted);
+  font-size: 12px;
+}
+
+/* Шаг 3: тап-зона крестика Select (::after, inset −14px) не даёт горизонтального скролла на телефоне. */
+.clipX {
+  overflow-x: clip;
+}
+
 .cellStack {
   display: flex;
   flex-direction: column;
@@ -280,4 +297,22 @@
     height: calc(100dvh - 32px);
     border-radius: var(--qa-radius, 8px);
   }
+}
+
+/* Загрузка ответов: во весь экран на любой ширине (селектор из двух классов перебивает .fullModal и стили antd).
+   Место под полосу прокрутки зарезервировано — её появление не сужает таблицу. */
+.fullModal.fullScreen {
+  top: 0;
+  max-width: 100%;
+  margin: 0;
+  padding-bottom: 0;
+}
+
+.fullModal.fullScreen :global(.ant-modal-content) {
+  height: 100dvh;
+  border-radius: 0;
+}
+
+.fullModal.fullScreen :global(.ant-modal-body) {
+  scrollbar-gutter: stable;
 }

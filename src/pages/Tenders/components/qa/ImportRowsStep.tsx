@@ -45,7 +45,7 @@ export const ImportRowsStep: FC<IImportRowsStepProps> = ({
   onConfirmed,
 }) => {
   const { message } = App.useApp();
-  const { isMobile } = useIsMobile();
+  const { screens } = useIsMobile();
   const { tenderNumber } = ctx;
 
   const [rows, setRows] = useState<IQaImportRow[]>(initialRows);
@@ -159,8 +159,8 @@ export const ImportRowsStep: FC<IImportRowsStepProps> = ({
   ];
 
   return (
-    <div className={styles.stack}>
-      {packageNote ? <Alert type="info" showIcon message={packageNote} /> : null}
+    <div className={`${styles.stack} ${styles.clipX}`}>
+      {packageNote ?<Alert type="info" showIcon message={packageNote} /> : null}
       {summary ? (
         <Alert
           type="success"
@@ -208,7 +208,7 @@ export const ImportRowsStep: FC<IImportRowsStepProps> = ({
 
       <ImportRowsTable
         rows={visibleRows}
-        isMobile={isMobile}
+        cards={!screens.xl}
         editing={editing}
         selected={selectedSet}
         onSelectionChange={setSelected}

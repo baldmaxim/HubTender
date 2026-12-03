@@ -16,14 +16,14 @@ const CARDS_PAGE = 20;
 
 interface IImportRowsTableProps {
   rows: IQaImportRow[];
-  isMobile: boolean;
+  cards: boolean;
   editing: IImportRowEditing;
   selected: ReadonlySet<string>;
   onSelectionChange: (ids: string[]) => void;
 }
 
-/** Строки предпросмотра: таблица (≥ 768 px) или карточки (< 768 px); пагинация обязательна. */
-export const ImportRowsTable: FC<IImportRowsTableProps> = ({ rows, isMobile, editing, selected, onSelectionChange }) => {
+/** Строки предпросмотра: таблица (≥ 1200 px) или карточки (< 1200 px); пагинация обязательна. */
+export const ImportRowsTable: FC<IImportRowsTableProps> = ({ rows, cards, editing, selected, onSelectionChange }) => {
   const [shown, setShown] = useState(CARDS_PAGE);
 
   if (rows.length === 0) return <Empty description="Строк нет" />;
@@ -35,7 +35,7 @@ export const ImportRowsTable: FC<IImportRowsTableProps> = ({ rows, isMobile, edi
     onSelectionChange(Array.from(next));
   };
 
-  if (isMobile) {
+  if (cards) {
     return (
       <div className={styles.stack}>
         {rows.slice(0, shown).map((row) => (
@@ -62,11 +62,11 @@ export const ImportRowsTable: FC<IImportRowsTableProps> = ({ rows, isMobile, edi
   }
 
   const columns: ColumnsType<IQaImportRow> = [
-    { title: 'Ответ', width: 280, render: (_: unknown, row) => <ImportAnswerCell row={row} editing={editing} /> },
-    { title: '№ / ID', width: 170, render: (_: unknown, row) => <ImportSourceCell row={row} editing={editing} /> },
-    { title: 'Вопрос', width: 330, render: (_: unknown, row) => <ImportQuestionCell row={row} editing={editing} /> },
-    { title: 'Результат', width: 240, render: (_: unknown, row) => <ImportResultCell row={row} editing={editing} /> },
-    { title: 'Вид ответа', width: 240, render: (_: unknown, row) => <ImportControlsCell row={row} editing={editing} /> },
+    { title: 'Ответ', render: (_: unknown, row) => <ImportAnswerCell row={row} editing={editing} /> },
+    { title: '№ / ID', width: '18%', render: (_: unknown, row) => <ImportSourceCell row={row} editing={editing} /> },
+    { title: 'Вопрос', width: '24%', render: (_: unknown, row) => <ImportQuestionCell row={row} editing={editing} /> },
+    { title: 'Результат', width: 184, render: (_: unknown, row) => <ImportResultCell row={row} editing={editing} /> },
+    { title: 'Вид ответа', width: 184, render: (_: unknown, row) => <ImportControlsCell row={row} editing={editing} /> },
   ];
 
   return (
@@ -76,7 +76,7 @@ export const ImportRowsTable: FC<IImportRowsTableProps> = ({ rows, isMobile, edi
         rowKey="id"
         columns={columns}
         dataSource={rows}
-        scroll={{ x: 1260 }}
+        tableLayout="fixed"
         pagination={{ pageSize: 20, hideOnSinglePage: true, showSizeChanger: false }}
         rowSelection={{
           selectedRowKeys: Array.from(selected),
