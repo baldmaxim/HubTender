@@ -35,7 +35,7 @@
 .tableWrap {
   min-width: 0;
   overflow-x: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior-x: contain;
 }
 
 .pre {
@@ -150,7 +150,7 @@
 .stepsWrap {
   min-width: 0;
   overflow-x: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior-x: contain;
 }
 
 .moveBtn {
