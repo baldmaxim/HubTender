@@ -1,7 +1,6 @@
 import React from 'react';
 import { Card, Select, Row, Col, Divider, Button, Space, Typography, Tag } from 'antd';
 import {
-  LinkOutlined,
   FileTextOutlined,
   FolderOutlined,
 } from '@ant-design/icons';
@@ -12,6 +11,7 @@ import { hasPageAccess } from '../../../lib/types/types';
 import { useHasAutopriceRuns } from '../hooks/useHasAutopriceRuns';
 import { AutopriceReviewButton } from './AutopriceReviewButton';
 import { PositionQaButtons } from './PositionQaButtons';
+import { PositionKpButton } from './PositionKpButton';
 import { HOUSING_CLASS_COLORS } from '../../../utils/housingClassColor';
 
 const { Text } = Typography;
@@ -256,17 +256,7 @@ const PositionToolbarInner: React.FC<PositionToolbarProps> = ({
                     style={{ display: 'flex', justifyContent: isPhone ? 'center' : 'flex-end' }}
                   >
                     <Space wrap size="small">
-                      {selectedTender.upload_folder && (
-                        <Button
-                          icon={<LinkOutlined />}
-                          href={selectedTender.upload_folder}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          size="small"
-                        >
-                          Папка КП
-                        </Button>
-                      )}
+                      <PositionKpButton tenderNumber={selectedTender.tender_number} />
                       {selectedTender.bsm_link && (
                         <Button
                           icon={<FileTextOutlined />}
