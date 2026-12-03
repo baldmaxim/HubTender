@@ -16,3 +16,13 @@ export interface IImportRowEditing {
 
 /** Строку после подтверждения/пропуска/…: править нельзя. */
 export const isRowLocked = (row: IQaImportRow): boolean => row.decision === 'confirmed';
+
+/** Привязка предложена по тексту («нужна проверка») и ещё не подтверждена: сервер такую строку не пропустит. */
+export const needsBinding = (row: IQaImportRow): boolean =>
+  row.decision === 'pending' &&
+  !row.binding_confirmed &&
+  row.match_result === 'review' &&
+  row.proposed_question_ids.length > 0;
+
+/** Строку можно отметить для подтверждения: ожидает решения и привязка подтверждена (иначе сервер её пропустит). */
+export const isRowSelectable = (row: IQaImportRow): boolean => row.decision === 'pending' && row.binding_confirmed;

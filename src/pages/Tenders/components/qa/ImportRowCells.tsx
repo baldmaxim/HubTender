@@ -1,10 +1,11 @@
 import { FC, useEffect, useMemo, useState } from 'react';
 import { Button, Image, Select, Space, Tag } from 'antd';
+import { CheckOutlined } from '@ant-design/icons';
 import type { IQaAnswer, IQaAttachmentMeta } from '../../../../lib/api/tenderQa.types';
 import type { IQaImportRow } from '../../../../lib/api/tenderQaPackages.types';
 import { useQaAttachmentBlobUrl } from './hooks/useQaAttachmentBlob';
 import { IMPORT_DECISION_META, IMPORT_RESULT_META, buildQuestionOptions, packageOptions } from './importMeta';
-import { isRowLocked, type IImportRowEditing } from './importRowTypes';
+import { isRowLocked, needsBinding, type IImportRowEditing } from './importRowTypes';
 import { formatDate, truncate } from './qaFormat';
 import { ANSWER_KIND_LABEL } from './statusMeta';
 import styles from './qaPackages.module.css';
@@ -78,26 +79,38 @@ export const ImportQuestionCell: FC<ICellProps> = ({ row, editing }) => {
   const options = useMemo(() => buildQuestionOptions(row, editing.questions), [row, editing.questions]);
   const busy = editing.busyIds.has(row.id);
   return (
-    <Select
-      mode="multiple"
-      className={styles.fullWidth}
-      value={row.proposed_question_ids}
-      options={options}
-      loading={busy}
-      disabled={busy || isRowLocked(row)}
-      showSearch
-      allowClear
-      optionFilterProp="label"
-      placeholder="Выберите вопрос"
-      notFoundContent="Вопросов не найдено"
-      onChange={(ids: string[]) =>
-        editing.onPatch(row, {
-          question_ids: ids,
-          // Ответы выбираются у первого вопроса строки: при его смене «тот же ответ» устарел — сервер сам не сбрасывает.
-          ...(row.merge_into_answer_id && ids[0] !== row.proposed_question_ids[0] ? { merge_into_answer_id: null } : {}),
-        })
-      }
-    />
+    <div className={styles.cellStack}>
+      <Select
+        mode="multiple"
+        className={styles.fullWidth}
+        value={row.proposed_question_ids}
+        options={options}
+        loading={busy}
+        disabled={busy || isRowLocked(row)}
+        showSearch
+        allowClear
+        optionFilterProp="label"
+        placeholder="Выберите вопрос"
+        notFoundContent="Вопросов не найдено"
+        onChange={(ids: string[]) =>
+          editing.onPatch(row, {
+            question_ids: ids,
+            // Ответы выбираются у первого вопроса строки: при его смене «тот же ответ» устарел — сервер сам не сбрасывает.
+            ...(row.merge_into_answer_id && ids[0] !== row.proposed_question_ids[0] ? { merge_into_answer_id: null } : {}),
+          })
+        }
+      />
+      {needsBinding(row) ? (
+        <Button
+          size="small"
+          icon={<CheckOutlined />}
+          disabled={busy || isRowLocked(row)}
+          onClick={() => editing.onPatch(row, { question_ids: row.proposed_question_ids })}
+        >
+          Подтвердить привязку
+        </Button>
+      ) : null}
+    </div>
   );
 };
 

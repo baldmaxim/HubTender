@@ -9,7 +9,7 @@ import {
   ImportResultCell,
   ImportSourceCell,
 } from './ImportRowCells';
-import { isRowLocked, type IImportRowEditing } from './importRowTypes';
+import { isRowLocked, isRowSelectable, type IImportRowEditing } from './importRowTypes';
 import styles from './qaPackages.module.css';
 
 const CARDS_PAGE = 20;
@@ -42,7 +42,7 @@ export const ImportRowsTable: FC<IImportRowsTableProps> = ({ rows, cards, editin
           <div key={row.id} className={styles.card}>
             <Checkbox
               checked={selected.has(row.id)}
-              disabled={isRowLocked(row)}
+              disabled={isRowLocked(row) || !isRowSelectable(row)}
               onChange={(e) => applyDelta([row.id], e.target.checked)}
             >
               Строка {row.locator}
@@ -80,7 +80,7 @@ export const ImportRowsTable: FC<IImportRowsTableProps> = ({ rows, cards, editin
         pagination={{ pageSize: 20, hideOnSinglePage: true, showSizeChanger: false }}
         rowSelection={{
           selectedRowKeys: Array.from(selected),
-          getCheckboxProps: (row) => ({ disabled: isRowLocked(row) }),
+          getCheckboxProps: (row) => ({ disabled: isRowLocked(row) || !isRowSelectable(row) }),
           onSelect: (row, checked) => applyDelta([row.id], checked),
           onSelectMultiple: (checked, _rows, changed) => applyDelta(changed.map((r) => r.id), checked),
           onSelectAll: (checked, _rows, changed) => applyDelta(changed.map((r) => r.id), checked),

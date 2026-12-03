@@ -14,12 +14,14 @@ import type {
   QaMatchResult,
 } from '../../../../lib/api/tenderQaPackages.types';
 import { IMPORT_RESULT_META, IMPORT_RESULT_ORDER } from './importMeta';
-import type { IImportRowEditing } from './importRowTypes';
+import { needsBinding, type IImportRowEditing } from './importRowTypes';
 import { ImportRowsTable } from './ImportRowsTable';
 import type { IQaSectionContext } from './qaSectionTypes';
 import styles from './qaPackages.module.css';
 
 const CONFIRM_CHUNK = 1000;
+/** Сколько привязок подтверждаем параллельно при массовом подтверждении. */
+const BINDING_CHUNK = 5;
 
 /** Строки, отмеченные по умолчанию: ожидают решения и привязаны (точные или выбранные вручную). */
 const defaultSelection = (rows: IQaImportRow[]): string[] =>
@@ -53,6 +55,7 @@ export const ImportRowsStep: FC<IImportRowsStepProps> = ({
   const [filter, setFilter] = useState<QaMatchResult | 'all'>('all');
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
+  const [binding, setBinding] = useState(false);
   const [summary, setSummary] = useState<IQaConfirmResult | null>(null);
   const answersCache = useRef(new Map<string, Promise<IQaAnswer[]>>());
 
@@ -81,7 +84,7 @@ export const ImportRowsStep: FC<IImportRowsStepProps> = ({
   const handlePatch = useCallback(
     (row: IQaImportRow, patch: IQaImportRowPatch) => {
       setBusy(row.id, true);
-      patchQaImportRow(tenderNumber, source.id, row.id, patch)
+      return patchQaImportRow(tenderNumber, source.id, row.id, patch)
         .then((updated) => {
           setRows((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
           setSelected((prev) => {
@@ -116,12 +119,29 @@ export const ImportRowsStep: FC<IImportRowsStepProps> = ({
     [rows, filter],
   );
 
+  // Строки «Нужна проверка»: вопрос подобран по тексту, привязка не подтверждена.
+  const bindingRows = useMemo(() => visibleRows.filter(needsBinding), [visibleRows]);
+  const needBindingTotal = useMemo(() => rows.filter(needsBinding).length, [rows]);
+
   const selectableIds = useMemo(
     () => new Set(rows.filter((r) => r.decision !== 'confirmed').map((r) => r.id)),
     [rows],
   );
   const selectedValid = useMemo(() => selected.filter((id) => selectableIds.has(id)), [selected, selectableIds]);
   const selectedSet = useMemo(() => new Set(selectedValid), [selectedValid]);
+
+  // Подтверждаем предложенную привязку у видимых строк пачками; handlePatch сам добавляет строки в выбор.
+  const handleConfirmBindings = async () => {
+    setBinding(true);
+    try {
+      for (let i = 0; i < bindingRows.length; i += BINDING_CHUNK) {
+        const chunk = bindingRows.slice(i, i + BINDING_CHUNK);
+        await Promise.all(chunk.map((r) => handlePatch(r, { question_ids: r.proposed_question_ids })));
+      }
+    } finally {
+      setBinding(false);
+    }
+  };
 
   const handleConfirm = async () => {
     if (selectedValid.length === 0) return;
@@ -185,6 +205,14 @@ export const ImportRowsStep: FC<IImportRowsStepProps> = ({
         />
       ) : null}
 
+      {needBindingTotal > 0 ? (
+        <Alert
+          type="warning"
+          showIcon
+          message={`Строк «Нужна проверка»: ${needBindingTotal}. Вопрос подобран по тексту — проверьте его в колонке «Вопрос» и нажмите «Подтвердить привязку» (в строке или сверху — для всех), затем «Подтвердить выбранные».`}
+        />
+      ) : null}
+
       <div className={styles.row}>
         <Select
           className={styles.grow}
@@ -194,11 +222,21 @@ export const ImportRowsStep: FC<IImportRowsStepProps> = ({
           aria-label="Фильтр по результату"
         />
         <Space wrap>
+          {bindingRows.length > 0 ? (
+            <Button
+              icon={<CheckOutlined />}
+              loading={binding}
+              disabled={confirming}
+              onClick={() => void handleConfirmBindings()}
+            >
+              Подтвердить привязку ({bindingRows.length})
+            </Button>
+          ) : null}
           <Button
             type="primary"
             icon={<CheckOutlined />}
             loading={confirming}
-            disabled={selectedValid.length === 0}
+            disabled={selectedValid.length === 0 || binding}
             onClick={() => void handleConfirm()}
           >
             Подтвердить выбранные ({selectedValid.length})
