@@ -2,6 +2,7 @@
    Mobile-first: базовые стили под 360 px, дальше min-width. */
 
 .tab {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -251,7 +252,282 @@
   font-size: 16px;
 }
 
+/* Кнопка «Скачать» в строке файла */
+.downloadBtn {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+
+/* Предпросмотр */
+.previewModal {
+  max-width: calc(100vw - 16px);
+}
+
+.previewModal :global(.ant-modal-title) {
+  padding-right: 24px;
+  overflow-wrap: anywhere;
+}
+
+.previewBody {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 160px);
+  min-height: 240px;
+  color: var(--qa-text);
+}
+
+.previewCenter {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 120px;
+  color: var(--qa-muted);
+}
+
+.previewFrame {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  border: 1px solid var(--qa-border);
+  border-radius: var(--qa-radius);
+  background: var(--qa-bg);
+}
+
+.previewImage {
+  display: block;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+
+.sheetWrap {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.sheetTabs {
+  flex: none;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+}
+
+.sheetNote {
+  flex: none;
+}
+
+.sheetScroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--qa-border);
+  border-radius: var(--qa-radius);
+}
+
+.sheetTable {
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.sheetTable td {
+  max-width: 320px;
+  padding: 2px 8px;
+  border: 1px solid var(--qa-border);
+  vertical-align: top;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Перетаскивание файлов в окно КП */
+.dropOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  border: 2px dashed var(--qa-accent);
+  border-radius: var(--qa-radius);
+  background: var(--qa-accent-bg);
+  opacity: 0.92;
+  animation: kpDropIn 150ms ease-out;
+}
+
+.dropLabel {
+  position: sticky;
+  top: 30dvh;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  margin: 0 auto;
+  padding: 12px 20px;
+  border-radius: var(--qa-radius);
+  background: var(--qa-bg-elevated);
+  color: var(--qa-text);
+  font-size: 16px;
+  font-weight: 600;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.dropHint {
+  display: block;
+  margin-top: 2px;
+  color: var(--qa-muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.groupDrop {
+  outline: 2px solid var(--qa-accent);
+  outline-offset: -2px;
+  border-radius: var(--qa-radius);
+}
+
+.queueBox {
+  padding: 4px 12px;
+  border: 1px solid var(--qa-border);
+  border-radius: var(--qa-radius);
+}
+
+.queueBoxHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--qa-muted);
+  font-size: 13px;
+}
+
+/* Внешняя ссылка на файл */
+.shareModal {
+  max-width: calc(100vw - 16px);
+}
+
+.shareModal :global(.ant-modal-title) {
+  padding-right: 24px;
+  overflow-wrap: anywhere;
+}
+
+.shareBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: calc(100dvh - 160px);
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--qa-text);
+}
+
+.shareBody :global(.ant-input),
+.shareBody :global(.ant-input-affix-wrapper) {
+  font-size: 16px;
+}
+
+.shareCreate,
+.shareUrlRow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shareWarn {
+  color: var(--qa-muted);
+  font-size: 12px;
+}
+
+.shareCreated {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.shareUrl {
+  min-width: 0;
+  min-height: 44px;
+}
+
+.shareListTitle {
+  margin-top: 4px;
+  font-weight: 600;
+}
+
+.shareList {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.shareItem {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 8px 0;
+  border-top: 1px solid var(--qa-border);
+}
+
+.shareItemMain {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.shareItemMain .meta {
+  padding-bottom: 0;
+}
+
+.shareTag {
+  margin: 0;
+}
+
+.shareEmpty {
+  padding: 8px 0;
+  color: var(--qa-muted);
+}
+
+/* Кнопка «Поделиться» в строке файла */
+.shareBtn {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+
+@keyframes kpDropIn {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 0.92;
+  }
+}
+
 @media (min-width: 768px) {
+  .shareCreate,
+  .shareUrlRow {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .shareUrl {
+    flex: 1 1 auto;
+  }
+
+  .shareItem {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
   .toolbar {
     flex-direction: row;
     align-items: center;
@@ -269,5 +545,9 @@
 @media (prefers-reduced-motion: reduce) {
   .fileName {
     transition: none;
+  }
+
+  .dropOverlay {
+    animation: none;
   }
 }

@@ -25,6 +25,9 @@ import (
 // «КП тендера» через HTTP на локальной тестовой БД (миграция 2026_12_tender_kp_files.sql).
 // Без HUBTENDER_TEST_DATABASE_URL пропускается. Файлы — в памяти.
 
+// kpTestBaseURL — AppBaseURL в тестах (с хвостовым / — сервис его обрезает).
+const kpTestBaseURL = "https://portal.test/"
+
 type kpMemStore struct {
 	mu sync.Mutex
 	m  map[string][]byte
@@ -72,7 +75,7 @@ func kpRouter(qa *qaFixture, files *storage.Storage) (http.Handler, *repository.
 	qaRepo := repository.NewTenderQARepo(qa.pool)
 	kpRepo := repository.NewTenderKPRepo(qa.pool)
 	kpRepo.SetFileStore(files)
-	h := NewTenderKPHandler(services.NewTenderKPService(services.NewTenderQAService(qaRepo), kpRepo))
+	h := NewTenderKPHandler(services.NewTenderKPService(services.NewTenderQAService(qaRepo), kpRepo).WithBaseURL(kpTestBaseURL))
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
@@ -87,6 +90,7 @@ func kpRouter(qa *qaFixture, files *storage.Storage) (http.Handler, *repository.
 		})
 	})
 	h.Register(r)
+	h.RegisterPublic(r)
 	return r, kpRepo
 }
 

@@ -42,8 +42,9 @@ func kpErr(status int, code, msg string) *KPError {
 
 // TenderKPService — бизнес-логика «КП тендера».
 type TenderKPService struct {
-	qa   *TenderQAService
-	repo *repository.TenderKPRepo
+	qa      *TenderQAService
+	repo    *repository.TenderKPRepo
+	baseURL string // публичный адрес портала для внешних ссылок (без хвостового /)
 }
 
 // NewTenderKPService creates a TenderKPService; qa даёт проверку доступа и номера тендера.

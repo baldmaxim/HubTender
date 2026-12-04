@@ -39,10 +39,35 @@ export const getKpFileKind = (file: Pick<ITenderKpFile, 'file_name' | 'mime'>): 
   return 'other';
 };
 
-/** pdf и картинки открываются в новой вкладке, остальное скачивается. */
-export const isKpInline = (file: Pick<ITenderKpFile, 'file_name' | 'mime'>): boolean => {
-  const kind = getKpFileKind(file);
-  return kind === 'pdf' || kind === 'image';
+export type KpPreviewKind = 'pdf' | 'image' | 'sheet';
+
+const SHEET_EXT = new Set(['xlsx', 'xls', 'xlsm', 'csv']);
+const IMAGE_MIME: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  bmp: 'image/bmp',
+};
+
+/** Что умеет предпросмотр на портале; null — файл только скачивается (doc, docx, архивы, dwg, rvt…). */
+export const previewKind = (fileName: string, mime: string): KpPreviewKind | null => {
+  const ext = extOf(fileName);
+  if (ext === 'pdf') return 'pdf';
+  if (ext in IMAGE_MIME) return 'image';
+  if (SHEET_EXT.has(ext)) return 'sheet';
+  if (mime === 'application/pdf') return 'pdf';
+  if (mime.startsWith('image/')) return 'image';
+  return null;
+};
+
+/** MIME для blob предпросмотра: по расширению, иначе из ответа/записи. */
+export const previewMime = (fileName: string, mime: string): string => {
+  const kind = previewKind(fileName, mime);
+  if (kind === 'pdf') return 'application/pdf';
+  if (kind === 'image') return IMAGE_MIME[extOf(fileName)] ?? mime;
+  return mime;
 };
 
 export const NO_FOLDER_LABEL = 'Без раздела';

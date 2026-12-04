@@ -66,3 +66,44 @@ CREATE INDEX tender_kp_files_tender_idx ON public.tender_kp_files (btrim(tender_
 `backend/cmd/kp-import --zip "КП Google Drive.zip" [--apply] [--only 341]` — по `Реестр КП.csv` из архива.
 По умолчанию dry-run (только отчёт). Номер — из имени папки тендера `^(\d+(?:-\d+)?)\.`; нет в портале — пропуск с отчётом.
 Повтор идемпотентен: существующие (номер, раздел, имя) пропускаются. `origin='gdrive'`, `created_by` NULL.
+
+## Внешние ссылки
+
+Файл КП можно отдать получателю без входа в портал: ссылка со сроком, отзывается, открытия журналируются.
+Миграция `2026_12_tender_kp_share_links.sql` (таблицы `tender_kp_share_links`, `tender_kp_share_opens`);
+выкатка: миграция → бэкенд → фронтенд.
+
+- Токен — 12 символов base62 `[0-9A-Za-z]` (`crypto/rand`, rejection sampling). В БД только `sha256` hex
+  (`token_hash`); токен возвращается один раз, при создании.
+- Права: создавать и смотреть — участник раздела (как просмотр КП); отзывать — автор ссылки или координатор (иначе 403).
+  Файл должен принадлежать тендеру `{number}`, иначе 404.
+
+`POST /api/v1/tender-kp/{number}/files/{id}/share-links` — тело `{"ttl_days": 1|7|30}` (иное — 400).
+201: `{"id","url","expires_at"}`; `url` = `AppBaseURL` (без хвостового `/`) + `/k/` + токен,
+например `https://gp.su10.ru/k/A1b2C3d4E5f6`. Если `APP_BASE_URL` пуст — `url` относительный (`/k/…`).
+
+`GET …/share-links` — 200 `{"items":[{"id","expires_at","created_at","created_by_name","revoked_at","open_count",
+"last_opened_at","can_revoke","status":"active|expired|revoked"}]}`, новые сверху. `revoked` приоритетнее `expired`.
+
+`DELETE …/share-links/{linkId}` — 204 (повторный отзыв тоже 204, `revoked_at` не меняется).
+
+Публичный маршрут (без авторизации, на корне роутера, вне `authMW`): `GET|HEAD /k/{token}`; запасной длинный путь —
+`/api/v1/public/kp-share/{token}` (тот же обработчик).
+- Формат токена неверный или не найден — 404; отозвана или срок истёк — 410 (`Ссылка отозвана` /
+  `Срок действия ссылки истёк`, `text/plain; charset=utf-8`).
+- Иначе стрим из S3: `inline` для pdf/картинок, `attachment` для прочего; `Cache-Control: private, no-store`,
+  `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow`, CSP sandbox, nosniff. ETag/304 нет.
+- Открытие (только GET, не HEAD) пишется в `tender_kp_share_opens` (ip: `X-Real-IP` → первый `X-Forwarded-For` →
+  адрес соединения; user agent до 500 символов) и увеличивает `open_count`/`last_opened_at`.
+  Ошибка журнала логируется, файл отдаётся.
+
+nginx (короткий путь `/k/` идёт на BFF; порт 3006 — `BFF_PORT` в `scripts/deploy-server.sh`):
+```
+location /k/ {
+    proxy_pass http://127.0.0.1:3006;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+}
+```
+Токен виден в пути запроса: `RequestLogger` бэкенда пишет `r.URL.Path` в лог, access-лог nginx тоже.

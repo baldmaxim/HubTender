@@ -103,3 +103,51 @@ export async function deleteKpFile(number: string, id: string): Promise<void> {
     timeoutMs: LIST_TIMEOUT_MS,
   });
 }
+
+export type KpShareTtlDays = 1 | 7 | 30;
+
+export type KpShareStatus = 'active' | 'expired' | 'revoked';
+
+/** Ответ создания ссылки: url полный, токен приходит только здесь. */
+export interface IKpShareCreated {
+  id: string;
+  url: string;
+  expires_at: string;
+}
+
+export interface IKpShareLink {
+  id: string;
+  expires_at: string;
+  created_at: string;
+  created_by_name: string | null;
+  revoked_at: string | null;
+  open_count: number;
+  last_opened_at: string | null;
+  can_revoke: boolean;
+  status: KpShareStatus;
+}
+
+const shareBase = (number: string, id: string): string => `${base(number)}/${encodeURIComponent(id)}/share-links`;
+
+export async function createKpShareLink(number: string, id: string, ttlDays: KpShareTtlDays): Promise<IKpShareCreated> {
+  const res = await apiFetch<IKpShareCreated | { data: IKpShareCreated }>(shareBase(number, id), {
+    method: 'POST',
+    body: JSON.stringify({ ttl_days: ttlDays }),
+    timeoutMs: LIST_TIMEOUT_MS,
+  });
+  return unwrap(res);
+}
+
+export async function listKpShareLinks(number: string, id: string): Promise<IKpShareLink[]> {
+  const res = await apiFetch<{ items: IKpShareLink[] } | { data: { items: IKpShareLink[] } }>(shareBase(number, id), {
+    timeoutMs: LIST_TIMEOUT_MS,
+  });
+  return unwrap(res).items ?? [];
+}
+
+export async function revokeKpShareLink(number: string, id: string, linkId: string): Promise<void> {
+  await apiFetch<undefined>(`${shareBase(number, id)}/${encodeURIComponent(linkId)}`, {
+    method: 'DELETE',
+    timeoutMs: LIST_TIMEOUT_MS,
+  });
+}

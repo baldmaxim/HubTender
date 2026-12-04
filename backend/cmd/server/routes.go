@@ -62,6 +62,10 @@ func newRouter(
 	r.Get("/health/recalc", d.recalcHealthH.Diagnostics)
 	r.Get("/health/ai", d.aiHealthH.Diagnostics)
 
+	// Внешние ссылки на файлы КП: открытие по токену БЕЗ входа в портал (GET и HEAD).
+	// Вне группы authMW; доступ определяет сам токен (срок, отзыв — в сервисе).
+	d.tenderKPH.RegisterPublic(r)
+
 	// Public auth routes — login / register / refresh / forgot / reset do
 	// NOT require an existing JWT. JWKS is served public so any RP can
 	// verify our access tokens.

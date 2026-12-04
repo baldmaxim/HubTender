@@ -3,12 +3,17 @@ import { App } from 'antd';
 import { deleteKpFile, fetchKpFileBlob, getKpErrorInfo } from '../../../../../lib/api/tenderKp';
 import type { ITenderKpFile } from '../../../../../lib/api/tenderKp';
 import { saveBlobAsFile } from '../../qa/qaDownload';
-import { isKpInline } from '../kpFormat';
+import { previewKind } from '../kpFormat';
 
 export interface IKpFileActions {
   /** id файла, с которым сейчас идёт операция. */
   busyId: string | null;
+  /** Файл в окне предпросмотра; null — окно закрыто. */
+  preview: ITenderKpFile | null;
+  closePreview: () => void;
+  /** pdf, картинки и таблицы — в окне предпросмотра, остальное скачивается. */
   open: (file: ITenderKpFile) => Promise<void>;
+  download: (file: ITenderKpFile) => Promise<void>;
   remove: (file: ITenderKpFile) => Promise<void>;
 }
 
@@ -16,23 +21,14 @@ export interface IKpFileActions {
 export const useKpFileActions = (number: string, reload: () => Promise<void>): IKpFileActions => {
   const { message } = App.useApp();
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [preview, setPreview] = useState<ITenderKpFile | null>(null);
 
-  const open = useCallback(
+  const download = useCallback(
     async (file: ITenderKpFile) => {
-      const inline = isKpInline(file);
-      // Вкладку открываем сразу, в обработчике клика: после await Safari блокирует всплывающие окна.
-      const win = inline ? window.open('', '_blank') : null;
       setBusyId(file.id);
       try {
-        const blob = await fetchKpFileBlob(number, file.id, inline);
-        if (inline && win) {
-          const typed = blob.type ? blob : new Blob([blob], { type: file.mime });
-          win.location.href = URL.createObjectURL(typed);
-        } else {
-          saveBlobAsFile(blob, file.file_name);
-        }
+        saveBlobAsFile(await fetchKpFileBlob(number, file.id, false), file.file_name);
       } catch (err) {
-        win?.close();
         message.error(getKpErrorInfo(err).message);
       } finally {
         setBusyId(null);
@@ -40,6 +36,19 @@ export const useKpFileActions = (number: string, reload: () => Promise<void>): I
     },
     [number, message],
   );
+
+  const open = useCallback(
+    async (file: ITenderKpFile) => {
+      if (previewKind(file.file_name, file.mime) !== null) {
+        setPreview(file);
+        return;
+      }
+      await download(file);
+    },
+    [download],
+  );
+
+  const closePreview = useCallback(() => setPreview(null), []);
 
   const remove = useCallback(
     async (file: ITenderKpFile) => {
@@ -57,5 +66,5 @@ export const useKpFileActions = (number: string, reload: () => Promise<void>): I
     [number, reload, message],
   );
 
-  return { busyId, open, remove };
+  return { busyId, preview, closePreview, open, download, remove };
 };

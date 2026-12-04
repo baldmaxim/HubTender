@@ -1159,3 +1159,21 @@ CREATE UNIQUE INDEX IF NOT EXISTS tender_kp_files_name_uq
     ON public.tender_kp_files (btrim(tender_number), folder, lower(file_name));
 CREATE INDEX IF NOT EXISTS tender_kp_files_tender_idx
     ON public.tender_kp_files (btrim(tender_number));
+
+-- tender_kp_share_links
+ALTER TABLE public.tender_kp_share_links ADD CONSTRAINT tender_kp_share_links_pkey
+    PRIMARY KEY (id);
+ALTER TABLE public.tender_kp_share_links ADD CONSTRAINT tender_kp_share_links_file_id_fkey
+    FOREIGN KEY (file_id) REFERENCES public.tender_kp_files(id) ON DELETE CASCADE;
+ALTER TABLE public.tender_kp_share_links ADD CONSTRAINT tender_kp_share_links_token_hash_key
+    UNIQUE (token_hash);
+CREATE INDEX IF NOT EXISTS tender_kp_share_links_file_idx
+    ON public.tender_kp_share_links (file_id);
+
+-- tender_kp_share_opens
+ALTER TABLE public.tender_kp_share_opens ADD CONSTRAINT tender_kp_share_opens_pkey
+    PRIMARY KEY (id);
+ALTER TABLE public.tender_kp_share_opens ADD CONSTRAINT tender_kp_share_opens_link_id_fkey
+    FOREIGN KEY (link_id) REFERENCES public.tender_kp_share_links(id) ON DELETE CASCADE;
+CREATE INDEX IF NOT EXISTS tender_kp_share_opens_link_idx
+    ON public.tender_kp_share_opens (link_id, opened_at DESC);

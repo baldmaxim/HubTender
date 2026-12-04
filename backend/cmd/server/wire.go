@@ -548,7 +548,7 @@ func buildDeps(
 		notificationsH:    handlers.NewNotificationsHandler(notificationsSvc),
 		tenderRegistryH:   handlers.NewTenderRegistryHandler(tenderRegistrySvc),
 		tenderQAH:         handlers.NewTenderQAHandler(tenderQASvc),
-		tenderKPH:         handlers.NewTenderKPHandler(services.NewTenderKPService(tenderQASvc, tenderKPRepo)),
+		tenderKPH:         handlers.NewTenderKPHandler(services.NewTenderKPService(tenderQASvc, tenderKPRepo).WithBaseURL(cfg.AppBaseURL)),
 		registryExportH:   handlers.NewTenderRegistryExportHandler(tenderRegistrySvc),
 		registryBotH: handlers.NewTenderRegistryBotHandler(services.NewTenderRegistryBotService(
 			repository.NewTenderRegistryBotRepo(pool), cfg.AppBaseURL)),

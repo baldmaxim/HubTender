@@ -1629,3 +1629,37 @@ COMMENT ON COLUMN public.tender_kp_files.origin IS 'portal — загружен�
 COMMENT ON COLUMN public.tender_kp_files.source_path IS 'Путь на Google Диске (перенос)';
 COMMENT ON COLUMN public.tender_kp_files.source_modified_at IS 'Дата изменения на Google Диске (перенос)';
 COMMENT ON COLUMN public.tender_kp_files.created_by IS 'NULL у перенесённых с Google Диска';
+
+-- КП тендера: внешние ссылки на файлы (см. incremental/2026_12_tender_kp_share_links.sql).
+CREATE TABLE IF NOT EXISTS public.tender_kp_share_links (
+    id uuid NOT NULL DEFAULT gen_random_uuid(),
+    file_id uuid NOT NULL,
+    token_hash text NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    created_by uuid NOT NULL,
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
+    revoked_at timestamp with time zone,
+    revoked_by uuid,
+    open_count integer NOT NULL DEFAULT 0,
+    last_opened_at timestamp with time zone
+);
+COMMENT ON TABLE public.tender_kp_share_links IS 'КП тендера: внешние ссылки на файл (открытие без входа в портал, со сроком, отзываемые)';
+COMMENT ON COLUMN public.tender_kp_share_links.file_id IS 'Файл КП; при удалении файла ссылки удаляются';
+COMMENT ON COLUMN public.tender_kp_share_links.token_hash IS 'sha256 (hex) токена ссылки; сам токен не хранится';
+COMMENT ON COLUMN public.tender_kp_share_links.expires_at IS 'Срок действия ссылки: по истечении открытие даёт 410';
+COMMENT ON COLUMN public.tender_kp_share_links.created_by IS 'Кто создал ссылку (users.id)';
+COMMENT ON COLUMN public.tender_kp_share_links.revoked_at IS 'Когда ссылка отозвана; NULL — не отозвана';
+COMMENT ON COLUMN public.tender_kp_share_links.revoked_by IS 'Кто отозвал ссылку (users.id)';
+COMMENT ON COLUMN public.tender_kp_share_links.open_count IS 'Сколько раз ссылку открывали (счётчик, дублирует журнал)';
+COMMENT ON COLUMN public.tender_kp_share_links.last_opened_at IS 'Последнее открытие; NULL — не открывали';
+
+CREATE TABLE IF NOT EXISTS public.tender_kp_share_opens (
+    id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
+    link_id uuid NOT NULL,
+    opened_at timestamp with time zone NOT NULL DEFAULT now(),
+    ip text,
+    user_agent text
+);
+COMMENT ON TABLE public.tender_kp_share_opens IS 'КП тендера: журнал открытий внешних ссылок (только GET, не HEAD)';
+COMMENT ON COLUMN public.tender_kp_share_opens.ip IS 'IP получателя (X-Real-IP / X-Forwarded-For / адрес соединения)';
+COMMENT ON COLUMN public.tender_kp_share_opens.user_agent IS 'User-Agent получателя, обрезан до 500 символов';

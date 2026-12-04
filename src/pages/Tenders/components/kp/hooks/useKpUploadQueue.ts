@@ -6,6 +6,8 @@ export type KpUploadStatus = 'pending' | 'uploading' | 'done' | 'error';
 export interface IKpQueueItem {
   key: string;
   file: File;
+  /** Раздел файла; не задан — берётся раздел, переданный в start. */
+  folder?: string;
   status: KpUploadStatus;
   error: string | null;
 }
@@ -19,10 +21,13 @@ const nextKey = (): string => {
 export interface IKpUploadQueue {
   items: IKpQueueItem[];
   running: boolean;
-  add: (files: File[]) => void;
+  add: (files: File[], folder?: string) => void;
   remove: (key: string) => void;
   reset: () => void;
-  /** Последовательная загрузка ожидающих и упавших файлов; возвращает число успешных. */
+  /**
+   * Последовательная загрузка ожидающих и упавших файлов; возвращает число успешных.
+   * Файлы, добавленные во время загрузки, подхватываются тем же проходом; повторный вызов при активном проходе вернёт 0.
+   */
   start: (number: string, folder: string) => Promise<number>;
 }
 
@@ -31,6 +36,7 @@ export const useKpUploadQueue = (): IKpUploadQueue => {
   const [items, setItems] = useState<IKpQueueItem[]>([]);
   const [running, setRunning] = useState(false);
   const itemsRef = useRef<IKpQueueItem[]>([]);
+  const runningRef = useRef(false);
 
   const commit = useCallback((next: IKpQueueItem[]) => {
     itemsRef.current = next;
@@ -45,8 +51,8 @@ export const useKpUploadQueue = (): IKpUploadQueue => {
   );
 
   const add = useCallback(
-    (files: File[]) => {
-      const fresh = files.map<IKpQueueItem>((file) => ({ key: nextKey(), file, status: 'pending', error: null }));
+    (files: File[], folder?: string) => {
+      const fresh = files.map<IKpQueueItem>((file) => ({ key: nextKey(), file, folder, status: 'pending', error: null }));
       commit([...itemsRef.current, ...fresh]);
     },
     [commit],
@@ -61,19 +67,25 @@ export const useKpUploadQueue = (): IKpUploadQueue => {
 
   const start = useCallback(
     async (number: string, folder: string): Promise<number> => {
+      if (runningRef.current) return 0;
+      runningRef.current = true;
       setRunning(true);
       let ok = 0;
-      const todo = itemsRef.current.filter((it) => it.status === 'pending' || it.status === 'error');
-      for (const it of todo) {
+      const seen = new Set<string>();
+      const nextItem = () =>
+        itemsRef.current.find((it) => !seen.has(it.key) && (it.status === 'pending' || it.status === 'error'));
+      for (let it = nextItem(); it; it = nextItem()) {
+        seen.add(it.key);
         patch(it.key, { status: 'uploading', error: null });
         try {
-          await uploadKpFile(number, folder, it.file);
+          await uploadKpFile(number, it.folder ?? folder, it.file);
           patch(it.key, { status: 'done' });
           ok += 1;
         } catch (err) {
           patch(it.key, { status: 'error', error: getKpErrorInfo(err).message });
         }
       }
+      runningRef.current = false;
       setRunning(false);
       return ok;
     },

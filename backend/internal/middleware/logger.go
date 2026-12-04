@@ -5,11 +5,25 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
+
+// shareLinkPrefixes — публичные пути внешних ссылок КП: токен в пути — это доступ к файлу, в лог не пишем.
+var shareLinkPrefixes = []string{"/k/", "/api/v1/public/kp-share/"}
+
+// logPath маскирует токен внешней ссылки в пути запроса.
+func logPath(p string) string {
+	for _, prefix := range shareLinkPrefixes {
+		if strings.HasPrefix(p, prefix) {
+			return prefix + "***"
+		}
+	}
+	return p
+}
 
 // responseWriter wraps http.ResponseWriter to capture the status code for
 // structured logging after the handler completes.
@@ -83,7 +97,7 @@ func RequestLogger(logger zerolog.Logger) func(http.Handler) http.Handler {
 
 			event.
 				Str("method", r.Method).
-				Str("path", r.URL.Path).
+				Str("path", logPath(r.URL.Path)).
 				Int("status", wrapped.status).
 				Dur("duration_ms", duration).
 				Str("remote", r.RemoteAddr).
@@ -101,7 +115,7 @@ func Recoverer(next http.Handler) http.Handler {
 			if rec := recover(); rec != nil {
 				log.Error().
 					Interface("panic", rec).
-					Str("path", r.URL.Path).
+					Str("path", logPath(r.URL.Path)).
 					Msg("panic recovered")
 
 				http.Error(w, "internal server error", http.StatusInternalServerError)

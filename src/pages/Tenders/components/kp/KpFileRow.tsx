@@ -2,6 +2,7 @@ import { FC } from 'react';
 import { Button, Popconfirm } from 'antd';
 import {
   DeleteOutlined,
+  DownloadOutlined,
   FileExcelOutlined,
   FileImageOutlined,
   FileOutlined,
@@ -9,6 +10,7 @@ import {
   FileWordOutlined,
   FileZipOutlined,
   LoadingOutlined,
+  ShareAltOutlined,
 } from '@ant-design/icons';
 import type { ITenderKpFile } from '../../../../lib/api/tenderKp';
 import { formatDate, formatFileSize } from '../qa/qaFormat';
@@ -20,6 +22,8 @@ interface IKpFileRowProps {
   file: ITenderKpFile;
   busy: boolean;
   onOpen: (file: ITenderKpFile) => void;
+  onDownload: (file: ITenderKpFile) => void;
+  onShare: (file: ITenderKpFile) => void;
   onDelete: (file: ITenderKpFile) => void;
 }
 
@@ -32,7 +36,7 @@ const KIND_ICON: Record<KpFileKind, { icon: typeof FileOutlined; className: stri
   other: { icon: FileOutlined, className: styles.iconMuted },
 };
 
-export const KpFileRow: FC<IKpFileRowProps> = ({ file, busy, onOpen, onDelete }) => {
+export const KpFileRow: FC<IKpFileRowProps> = ({ file, busy, onOpen, onDownload, onShare, onDelete }) => {
   const { icon: Icon, className } = KIND_ICON[getKpFileKind(file)];
   const source = kpFileSource(file);
   return (
@@ -50,6 +54,22 @@ export const KpFileRow: FC<IKpFileRowProps> = ({ file, busy, onOpen, onDelete })
           {source ? <span>{source}</span> : null}
         </div>
       </div>
+      <Button
+        type="text"
+        className={styles.downloadBtn}
+        icon={<DownloadOutlined />}
+        disabled={busy}
+        onClick={() => onDownload(file)}
+        aria-label={`Скачать ${file.file_name}`}
+      />
+      <Button
+        type="text"
+        className={styles.shareBtn}
+        icon={<ShareAltOutlined />}
+        disabled={busy}
+        onClick={() => onShare(file)}
+        aria-label={`Поделиться ${file.file_name}`}
+      />
       {file.can_delete ? (
         <Popconfirm
           title="Удалить файл?"

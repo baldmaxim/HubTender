@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/su10/hubtender/backend/internal/repository"
 	"github.com/su10/hubtender/backend/internal/services"
 	"github.com/su10/hubtender/backend/internal/tenderkp"
 	"github.com/su10/hubtender/backend/pkg/apierr"
@@ -46,6 +47,19 @@ func (h *TenderKPHandler) Register(r chi.Router) {
 	r.Post(base, h.Upload)
 	r.Get(base+"/{id}", h.Download)
 	r.Delete(base+"/{id}", h.Delete)
+	r.Post(base+"/{id}/share-links", h.ShareCreate)
+	r.Get(base+"/{id}/share-links", h.ShareList)
+	r.Delete(base+"/{id}/share-links/{linkId}", h.ShareRevoke)
+}
+
+// RegisterPublic подключает публичные (БЕЗ авторизации) маршруты внешних ссылок на файлы КП:
+// короткий /k/{token} (его отдаёт url ссылки) и запасной /api/v1/public/kp-share/{token}.
+// Вызывать на корне роутера, вне группы с authMW.
+func (h *TenderKPHandler) RegisterPublic(r chi.Router) {
+	for _, path := range []string{"/k/{token}", "/api/v1/public/kp-share/{token}"} {
+		r.Get(path, h.SharePublic)
+		r.Head(path, h.SharePublic)
+	}
 }
 
 // kpFail отвечает на ошибку: домен КП → TenderQA-тело; доступ, хранилище и прочее — как в QA.
@@ -244,13 +258,9 @@ func (h *TenderKPHandler) Download(w http.ResponseWriter, r *http.Request) {
 		kpFail(w, r, err, "failed to read KP file")
 		return
 	}
-	safe := tenderkp.InlineMimes[f.Mime]
-	contentType, disposition := "application/octet-stream", "attachment"
-	if safe {
-		contentType = f.Mime
-		if q := r.URL.Query().Get("inline"); q == "1" || q == "true" {
-			disposition = "inline"
-		}
+	wantInline := false
+	if q := r.URL.Query().Get("inline"); q == "1" || q == "true" {
+		wantInline = true
 	}
 	etag := `"` + f.SHA256 + `"`
 	if r.Header.Get("If-None-Match") == etag {
@@ -260,19 +270,52 @@ func (h *TenderKPHandler) Download(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	body, err := openFileBody(r, nil, f.Open)
-	if err != nil {
+	extra := map[string]string{"ETag": etag, "Cache-Control": "private, no-cache"}
+	if err := sendKPFile(w, r, f, wantInline, extra, nil); err != nil {
 		kpFail(w, r, err, "failed to read KP file")
-		return
 	}
-	w.Header().Set("ETag", etag)
-	w.Header().Set("Cache-Control", "private, no-cache")
+}
+
+// kpFileDelivery выбирает Content-Type и disposition: inline — только pdf и png/jpeg/gif/webp
+// (tenderkp.InlineMimes) и только по запросу; прочие типы — attachment + octet-stream.
+func kpFileDelivery(mime string, wantInline bool) (contentType, disposition string) {
+	contentType, disposition = "application/octet-stream", "attachment"
+	if tenderkp.InlineMimes[mime] {
+		contentType = mime
+		if wantInline {
+			disposition = "inline"
+		}
+	}
+	return contentType, disposition
+}
+
+// setKPFileHeaders выставляет заголовки отдачи файла: nosniff, CSP sandbox, тип и имя.
+func setKPFileHeaders(w http.ResponseWriter, f repository.KPFile, wantInline bool) {
+	contentType, disposition := kpFileDelivery(f.Mime, wantInline)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	extendDeadlines(w, false, true)
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Content-Disposition", contentDispositionHeader(disposition, f.FileName))
+}
+
+// sendKPFile стримит файл из S3. Ошибка открытия возвращается до записи заголовков (клиент
+// получает чистый ответ об ошибке). extra — дополнительные заголовки (кэш, ETag); afterOpen —
+// вызывается после успешного открытия, перед отправкой (журнал открытий).
+func sendKPFile(w http.ResponseWriter, r *http.Request, f *repository.KPFileContent, wantInline bool, extra map[string]string, afterOpen func()) error {
+	body, err := openFileBody(r, nil, f.Open)
+	if err != nil {
+		return err
+	}
+	if afterOpen != nil {
+		afterOpen()
+	}
+	for k, v := range extra {
+		w.Header().Set(k, v)
+	}
+	extendDeadlines(w, false, true)
+	setKPFileHeaders(w, f.KPFile, wantInline)
 	body.send(w)
+	return nil
 }
 
 // Delete handles DELETE /api/v1/tender-kp/{number}/files/{id}.
