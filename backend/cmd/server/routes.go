@@ -315,6 +315,7 @@ func newRouter(
 		r.Post("/api/v1/tenders/{id}/bsm/items", d.tenderBsmH.CreateItem)
 		r.Patch("/api/v1/tenders/{id}/bsm/items/{itemId}", d.tenderBsmH.UpdateItem)
 		r.Post("/api/v1/tenders/{id}/bsm/items/delete", d.tenderBsmH.DeleteItems)
+		r.Post("/api/v1/tenders/{id}/bsm/kp-links", d.tenderBsmH.KPLinks)
 
 		// Снижение коммерческой стоимости на «Финансовых показателях».
 		r.Get("/api/v1/tenders/{id}/fi-discounts", d.fiDiscountsH.Get)

@@ -181,6 +181,7 @@ func buildDeps(
 	tenderKPRepo := repository.NewTenderKPRepo(pool)
 	tenderKPRepo.SetFileStore(fileStore)
 	tenderQASvc := services.NewTenderQAService(tenderQARepo)
+	tenderKPSvc := services.NewTenderKPService(tenderQASvc, tenderKPRepo).WithBaseURL(cfg.AppBaseURL)
 	pageViewsRepo := repository.NewPageViewsRepo(pool)
 	userAdminRepo := repository.NewUserAdminRepo(pool)
 	markupRepo := repository.NewMarkupRepo(pool)
@@ -280,7 +281,7 @@ func buildDeps(
 	librarySvc := services.NewLibraryService(libraryRepo, inMemCache)
 	redistributionSvc := services.NewRedistributionService(redistributionRepo, inMemCache)
 	insuranceSvc := services.NewInsuranceService(insuranceRepo, inMemCache)
-	tenderBsmSvc := services.NewTenderBsmService(tenderBsmRepo)
+	tenderBsmSvc := services.NewTenderBsmService(tenderBsmRepo).WithKP(tenderKPSvc)
 	fiDiscountsSvc := services.NewFIDiscountsService(fiDiscountsRepo, inMemCache)
 	positionFiltersSvc := services.NewPositionFiltersService(positionFiltersRepo)
 	notificationsSvc := services.NewNotificationsService(notificationsRepo)
@@ -548,7 +549,7 @@ func buildDeps(
 		notificationsH:    handlers.NewNotificationsHandler(notificationsSvc),
 		tenderRegistryH:   handlers.NewTenderRegistryHandler(tenderRegistrySvc),
 		tenderQAH:         handlers.NewTenderQAHandler(tenderQASvc),
-		tenderKPH:         handlers.NewTenderKPHandler(services.NewTenderKPService(tenderQASvc, tenderKPRepo).WithBaseURL(cfg.AppBaseURL)),
+		tenderKPH:         handlers.NewTenderKPHandler(tenderKPSvc),
 		registryExportH:   handlers.NewTenderRegistryExportHandler(tenderRegistrySvc),
 		registryBotH: handlers.NewTenderRegistryBotHandler(services.NewTenderRegistryBotService(
 			repository.NewTenderRegistryBotRepo(pool), cfg.AppBaseURL)),

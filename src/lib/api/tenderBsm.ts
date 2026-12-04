@@ -26,6 +26,9 @@ export interface ITenderBsmItem {
   /** Цена за ед., ₽: цена из расчёта + доставка; редактируется. */
   price_per_unit: number;
   quote_link: string | null;
+  /** Файл КП портала, выбранный для строки; null — не выбран. */
+  kp_file_id: string | null;
+  kp_file_name: string | null;
   /** Строк расчёта в группе; 0 у ручных и у выпавших из расчёта. */
   usage_count: number;
   created_at: string;
@@ -48,6 +51,8 @@ export interface ITenderBsmUpdatePayload {
   price_per_unit?: number;
   /** Пустая строка очищает ссылку. */
   quote_link?: string;
+  /** Файл КП портала; null снимает привязку, отсутствие — не менять. */
+  kp_file_id?: string | null;
 }
 
 export interface ITenderBsmRefreshResult {
@@ -160,6 +165,22 @@ export const updateTenderBsmItem = async (
     { method: 'PATCH', body: JSON.stringify(payload) },
   );
   return res.data;
+};
+
+export interface ITenderBsmKpLink {
+  kp_file_id: string;
+  url: string;
+  expires_at: string;
+}
+
+/** Новые 30-дневные внешние ссылки на каждый файл КП портала, привязанный к строкам БСМ. */
+export const createTenderBsmKpLinks = async (tenderId: string): Promise<ITenderBsmKpLink[]> => {
+  const res = await apiFetch<{ links: ITenderBsmKpLink[] } | { data: { links: ITenderBsmKpLink[] } }>(
+    `${bsmPath(tenderId)}/kp-links`,
+    { method: 'POST', timeoutMs: LONG_TIMEOUT_MS },
+  );
+  const body = 'data' in res ? res.data : res;
+  return body.links ?? [];
 };
 
 /** Удаляет строки (мягко); возвращает число удалённых. */

@@ -1597,6 +1597,7 @@ CREATE TABLE IF NOT EXISTS public.tender_bsm_items (
     price_per_unit numeric NOT NULL DEFAULT 0,
     quote_link text,
     usage_count integer NOT NULL DEFAULT 0,
+    kp_file_id uuid,
     deleted_at timestamp with time zone,
     created_at timestamp with time zone NOT NULL DEFAULT now(),
     updated_at timestamp with time zone NOT NULL DEFAULT now()
@@ -1605,6 +1606,7 @@ COMMENT ON TABLE public.tender_bsm_items IS 'БСМ: базовая стоимо
 COMMENT ON COLUMN public.tender_bsm_items.seed_key IS 'Ключ посева из расчёта (материал|затрата|ед.|цена в копейках); NULL — строка добавлена вручную';
 COMMENT ON COLUMN public.tender_bsm_items.deleted_at IS 'Мягкое удаление: повторный посев не возвращает удалённое';
 COMMENT ON COLUMN public.tender_bsm_items.usage_count IS 'Число строк расчёта в группе; 0 у ручных и у выпавших из расчёта';
+COMMENT ON COLUMN public.tender_bsm_items.kp_file_id IS 'Файл КП портала (tender_kp_files), к которому вручную привязана строка; при удалении файла — NULL (см. incremental/2026_12_tender_bsm_kp_file.sql)';
 
 -- КП тендера: файлы коммерческих предложений (см. incremental/2026_12_tender_kp_files.sql).
 CREATE TABLE IF NOT EXISTS public.tender_kp_files (

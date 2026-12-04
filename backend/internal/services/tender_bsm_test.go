@@ -1,6 +1,7 @@
 package services
 
 import (
+	"encoding/json"
 	"errors"
 	"math"
 	"strings"
@@ -427,5 +428,58 @@ func TestTenderBsmSeed_OnlyAuxGivesNoGroup(t *testing.T) {
 	a.MaterialType, b.MaterialType = bsmS("вспомогат."), bsmS("вспомогат.")
 	if got := BuildTenderBsmSeed([]repository.TenderBsmSourceRow{a, b}, calc.CurrencyRates{}); len(got) != 0 {
 		t.Fatalf("групп = %d, want 0: %+v", len(got), got)
+	}
+}
+
+func TestTenderBsmValidate_UpdateKPFileID(t *testing.T) {
+	const id = "0f0f0f0f-0f0f-0f0f-0f0f-0f0f0f0f0f0f"
+	cases := []struct {
+		name    string
+		body    string
+		wantErr bool // ошибка проверки (400)
+		set     bool
+		value   string // "" — NULL
+	}{
+		{"нет поля, других полей нет", `{}`, true, false, ""},
+		{"нет поля, есть имя — привязку не трогаем", `{"name":"a"}`, false, false, ""},
+		{"null снимает привязку", `{"kp_file_id":null}`, false, true, ""},
+		{"uuid", `{"kp_file_id":"` + id + `"}`, false, true, id},
+		{"uuid с пробелами", `{"kp_file_id":" ` + id + ` "}`, false, true, id},
+		{"мусор", `{"kp_file_id":"zzz"}`, true, false, ""},
+		{"пустая строка", `{"kp_file_id":""}`, true, false, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var in TenderBsmUpdateInput
+			if err := json.Unmarshal([]byte(c.body), &in); err != nil {
+				t.Fatalf("разбор JSON: %v", err)
+			}
+			u, err := ValidateTenderBsmUpdate(in)
+			if c.wantErr {
+				if !bsmIsValidationErr(err) {
+					t.Fatalf("ожидалась ошибка проверки, got %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if u.SetKPFileID != c.set {
+				t.Fatalf("SetKPFileID = %v, want %v", u.SetKPFileID, c.set)
+			}
+			switch {
+			case c.value == "" && u.KPFileID != nil:
+				t.Fatalf("KPFileID = %q, want NULL", *u.KPFileID)
+			case c.value != "" && (u.KPFileID == nil || *u.KPFileID != c.value):
+				t.Fatalf("KPFileID = %v, want %q", u.KPFileID, c.value)
+			}
+		})
+	}
+	// Не строка и не null — ошибка разбора тела (handler ответит 400).
+	for _, body := range []string{`{"kp_file_id":5}`, `{"kp_file_id":true}`, `{"kp_file_id":{}}`} {
+		var in TenderBsmUpdateInput
+		if err := json.Unmarshal([]byte(body), &in); err == nil {
+			t.Errorf("%s: ожидалась ошибка разбора", body)
+		}
 	}
 }

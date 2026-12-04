@@ -7,6 +7,8 @@ import type {
   ITenderBsmUpdatePayload,
 } from '../../../lib/api/tenderBsm';
 import type { ICostOption } from '../hooks/useTenderBsm';
+import { TenderBsmKpSelect } from './TenderBsmKpSelect';
+import type { ITenderKpOption } from '../hooks/useTenderKpOptions';
 import { priceFormatter, priceParser } from '../tenderBsmHelpers';
 import styles from '../TenderBsm.module.css';
 
@@ -17,6 +19,7 @@ interface IFormValues {
   unit_code?: string;
   price_per_unit?: number;
   quote_link?: string;
+  kp_file_id?: string | null;
   detail_cost_category_id?: string;
 }
 
@@ -26,6 +29,8 @@ interface ITenderBsmItemModalProps {
   item: ITenderBsmItem | null;
   units: string[];
   costOptions: ICostOption[];
+  kpOptions: ITenderKpOption[];
+  kpLoading: boolean;
   /** Затрата по умолчанию при добавлении (активный фильтр). */
   defaultCostId?: string;
   onCancel: () => void;
@@ -41,6 +46,8 @@ export const TenderBsmItemModal: FC<ITenderBsmItemModalProps> = ({
   item,
   units,
   costOptions,
+  kpOptions,
+  kpLoading,
   defaultCostId,
   onCancel,
   onCreate,
@@ -54,7 +61,7 @@ export const TenderBsmItemModal: FC<ITenderBsmItemModalProps> = ({
   const initialValues = useMemo<IFormValues>(
     () =>
       item
-        ? { name: item.name, unit_code: item.unit_code, price_per_unit: item.price_per_unit, quote_link: item.quote_link ?? '' }
+        ? { name: item.name, unit_code: item.unit_code, price_per_unit: item.price_per_unit, quote_link: item.quote_link ?? '', kp_file_id: item.kp_file_id }
         : { detail_cost_category_id: defaultCostId },
     [item, defaultCostId],
   );
@@ -79,6 +86,8 @@ export const TenderBsmItemModal: FC<ITenderBsmItemModalProps> = ({
         if (unit !== item.unit_code) patch.unit_code = unit;
         if (Math.round(price * 100) !== Math.round(item.price_per_unit * 100)) patch.price_per_unit = price;
         if (link !== (item.quote_link ?? '').trim()) patch.quote_link = link;
+        const kpFileId = values.kp_file_id ?? null;
+        if (kpFileId !== item.kp_file_id) patch.kp_file_id = kpFileId;
         if (Object.keys(patch).length === 0) {
           onCancel();
           return;
@@ -181,6 +190,11 @@ export const TenderBsmItemModal: FC<ITenderBsmItemModalProps> = ({
         <Form.Item name="quote_link" label="Ссылка на КП">
           <Input allowClear />
         </Form.Item>
+        {isEdit && (
+          <Form.Item name="kp_file_id" label="КП портала">
+            <TenderBsmKpSelect fallbackName={item.kp_file_name} options={kpOptions} loading={kpLoading} />
+          </Form.Item>
+        )}
         {!isEdit && (
           <Form.Item
             name="detail_cost_category_id"

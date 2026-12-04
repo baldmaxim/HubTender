@@ -31,12 +31,15 @@ var (
 	ErrTenderBsmItemNotFound = errors.New("bsm item not found")
 	// ErrTenderBsmCostNotFound — указанной затраты нет (400).
 	ErrTenderBsmCostNotFound = errors.New("detail cost category not found")
+	// ErrTenderBsmKPFileNotInTender — файла КП нет или он принадлежит другому тендеру (400).
+	ErrTenderBsmKPFileNotInTender = errors.New("kp file does not belong to tender")
 )
 
 // Имена FK, по которым различаем причину нарушения 23503 при вставке строки.
 const (
 	bsmFKTender = "tender_bsm_items_tender_id_fkey"
 	bsmFKCost   = "tender_bsm_items_detail_cost_category_id_fkey"
+	bsmFKKPFile = "tender_bsm_items_kp_file_id_fkey"
 )
 
 // TenderBsmMinGroupSum — порог, ₽: НОВАЯ группа расчёта добавляется в БСМ, только
@@ -108,6 +111,8 @@ type TenderBsmItem struct {
 	Quantity               *float64  `json:"quantity"`
 	PricePerUnit           float64   `json:"price_per_unit"`
 	QuoteLink              *string   `json:"quote_link"`
+	KPFileID               *string   `json:"kp_file_id"`
+	KPFileName             *string   `json:"kp_file_name"`
 	UsageCount             int       `json:"usage_count"`
 	CreatedAt              time.Time `json:"created_at"`
 	UpdatedAt              time.Time `json:"updated_at"`
@@ -187,6 +192,9 @@ type TenderBsmUpdate struct {
 	// SetQuoteLink — ссылка передана; QuoteLink nil при этом очищает её.
 	SetQuoteLink bool
 	QuoteLink    *string
+	// SetKPFileID — привязка к файлу КП передана; KPFileID nil при этом снимает привязку.
+	SetKPFileID bool
+	KPFileID    *string
 }
 
 // TenderBsmRepo — чтение/запись tender_bsm_items.
@@ -483,6 +491,24 @@ func (r *TenderBsmRepo) Update(ctx context.Context, tenderID, itemID string, in 
 	if in.SetQuoteLink {
 		add("quote_link = $%d", in.QuoteLink)
 	}
+	if in.SetKPFileID {
+		if in.KPFileID != nil {
+			// Файл должен принадлежать тендеру строки (номер без версии, как в «КП тендера»).
+			var ok bool
+			if err := tx.QueryRow(ctx, `
+				SELECT EXISTS (SELECT 1
+				                 FROM public.tender_kp_files f
+				                 JOIN public.tenders t ON t.id = $2::uuid
+				                WHERE f.id = $1::uuid AND btrim(f.tender_number) = btrim(t.tender_number))`,
+				*in.KPFileID, tenderID).Scan(&ok); err != nil {
+				return nil, fmt.Errorf("tenderBsmRepo.Update: kp file check: %w", err)
+			}
+			if !ok {
+				return nil, ErrTenderBsmKPFileNotInTender
+			}
+		}
+		add("kp_file_id = $%d::uuid", in.KPFileID)
+	}
 
 	var id string
 	err = tx.QueryRow(ctx,
@@ -492,6 +518,10 @@ func (r *TenderBsmRepo) Update(ctx context.Context, tenderID, itemID string, in 
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrTenderBsmItemNotFound
+		}
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23503" && pgErr.ConstraintName == bsmFKKPFile {
+			return nil, ErrTenderBsmKPFileNotInTender // файл удалён между проверкой и записью
 		}
 		return nil, fmt.Errorf("tenderBsmRepo.Update: %w", err)
 	}
@@ -658,8 +688,9 @@ func queryBsmItems(ctx context.Context, q bsmQuerier, tenderID string, itemID *s
 		       i.material_name_id::text, i.detail_cost_category_id::text,
 		       cc.name, dcc.name, dcc.location, dcc.order_num,
 		       i.material_type::text, i.name, i.unit_code, i.quantity::float8, i.price_per_unit::float8,
-		       i.quote_link, i.usage_count, i.created_at, i.updated_at
+		       i.quote_link, i.kp_file_id::text, kf.file_name, i.usage_count, i.created_at, i.updated_at
 		  FROM public.tender_bsm_items i
+		  LEFT JOIN public.tender_kp_files kf ON kf.id = i.kp_file_id
 		  LEFT JOIN public.detail_cost_categories dcc ON dcc.id = i.detail_cost_category_id
 		  LEFT JOIN public.cost_categories cc ON cc.id = dcc.cost_category_id
 		 WHERE i.tender_id = $1::uuid AND i.deleted_at IS NULL
@@ -678,7 +709,7 @@ func queryBsmItems(ctx context.Context, q bsmQuerier, tenderID string, itemID *s
 		if err := rows.Scan(&it.ID, &it.TenderID, &it.IsManual, &it.MaterialNameID, &it.DetailCostCategoryID,
 			&it.CostCategoryName, &it.DetailCostCategoryName, &it.Location, &it.CategoryOrder,
 			&it.MaterialType, &it.Name, &it.UnitCode, &it.Quantity, &it.PricePerUnit,
-			&it.QuoteLink, &it.UsageCount, &it.CreatedAt, &it.UpdatedAt); err != nil {
+			&it.QuoteLink, &it.KPFileID, &it.KPFileName, &it.UsageCount, &it.CreatedAt, &it.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("scan item: %w", err)
 		}
 		items = append(items, it)
@@ -693,4 +724,40 @@ func queryBsmItems(ctx context.Context, q bsmQuerier, tenderID string, itemID *s
 // через text: без шума двоичного представления).
 func formatBsmNumber(v float64) string {
 	return strconv.FormatFloat(v, 'f', -1, 64)
+}
+
+// TenderNumber возвращает номер тендера без версии (btrim) по id; ErrTenderBsmTenderNotFound — тендера нет.
+func (r *TenderBsmRepo) TenderNumber(ctx context.Context, tenderID string) (string, error) {
+	var num string
+	err := r.pool.QueryRow(ctx,
+		`SELECT btrim(tender_number) FROM public.tenders WHERE id = $1::uuid`, tenderID).Scan(&num)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrTenderBsmTenderNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("tenderBsmRepo.TenderNumber: %w", err)
+	}
+	return num, nil
+}
+
+// KPFileIDs — различные файлы КП, привязанные к не удалённым строкам БСМ тендера.
+func (r *TenderBsmRepo) KPFileIDs(ctx context.Context, tenderID string) ([]string, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT DISTINCT kp_file_id::text
+		  FROM public.tender_bsm_items
+		 WHERE tender_id = $1::uuid AND deleted_at IS NULL AND kp_file_id IS NOT NULL
+		 ORDER BY 1`, tenderID)
+	if err != nil {
+		return nil, fmt.Errorf("tenderBsmRepo.KPFileIDs: %w", err)
+	}
+	defer rows.Close()
+	ids := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("tenderBsmRepo.KPFileIDs: scan: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }

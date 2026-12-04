@@ -5,20 +5,24 @@ import type { ITenderBsmItem, ITenderBsmUpdatePayload } from '../../../lib/api/t
 import { formatRu, formatRu2 } from '../../../utils/format/currency';
 import { getItemCostLabel, getItemSum } from '../tenderBsmHelpers';
 import { TenderBsmNameCell, TenderBsmPriceCell, TenderBsmTextCell } from './TenderBsmEditableCells';
+import { TenderBsmKpCell } from './TenderBsmKpSelect';
+import type { ITenderKpOption } from '../hooks/useTenderKpOptions';
 import styles from '../TenderBsm.module.css';
 
 /** Ширина колонки с чекбоксами выбора (rowSelection.columnWidth). */
 export const TENDER_BSM_SELECTION_WIDTH = 40;
 
 /**
- * Сумма ширин колонок таблицы: 240+420+120+100+150+180+130+325+56 = 1721.
+ * Сумма ширин колонок таблицы: 240+420+120+100+150+180+130+240+325+56 = 1961.
  * Плюс колонка чекбоксов — итоговый scroll.x.
  */
-export const TENDER_BSM_TABLE_WIDTH = 1721 + TENDER_BSM_SELECTION_WIDTH;
+export const TENDER_BSM_TABLE_WIDTH = 1961 + TENDER_BSM_SELECTION_WIDTH;
 
 interface IBuildColumnsParams {
   onUpdate: (id: string, patch: ITenderBsmUpdatePayload) => Promise<boolean>;
   onDelete: (id: string) => Promise<boolean>;
+  kpOptions: ITenderKpOption[];
+  kpLoading: boolean;
 }
 
 const center = { textAlign: 'center' as const };
@@ -27,6 +31,8 @@ const center = { textAlign: 'center' as const };
 export const buildTenderBsmColumns = ({
   onUpdate,
   onDelete,
+  kpOptions,
+  kpLoading,
 }: IBuildColumnsParams): ColumnsType<ITenderBsmItem> => [
   {
     title: 'Затрата',
@@ -109,6 +115,22 @@ export const buildTenderBsmColumns = ({
     align: 'center',
     render: (_: unknown, record) => (record.is_manual ? '—' : record.usage_count),
     sorter: (a, b) => (a.is_manual ? -1 : a.usage_count) - (b.is_manual ? -1 : b.usage_count),
+  },
+  {
+    title: 'КП портала',
+    dataIndex: 'kp_file_id',
+    key: 'kp_file_id',
+    width: 240,
+    align: 'center',
+    render: (_: unknown, record) => (
+      <TenderBsmKpCell
+        value={record.kp_file_id}
+        fallbackName={record.kp_file_name}
+        options={kpOptions}
+        loading={kpLoading}
+        onSave={(kp_file_id) => onUpdate(record.id, { kp_file_id })}
+      />
+    ),
   },
   {
     title: 'Ссылка на КП',

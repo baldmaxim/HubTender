@@ -16,6 +16,10 @@ export interface ITenderBsmExportMeta {
   tenderTitle: string;
   tenderNumber: string;
   version: number | null;
+  /** Ссылки КП портала: kp_file_id → url. Строки с kp_file_id получают их вместо quote_link. */
+  kpUrls?: ReadonlyMap<string, string>;
+  /** Минимальный срок действия ссылок портала (ISO); задан — в примечании пишется «действительны до». Передавать только если ссылки портала использованы. */
+  kpExpiresAt?: string | null;
 }
 
 export type TenderBsmExportRow =
@@ -62,18 +66,22 @@ interface IMergedItem {
   unit: string;
   price: number;
   links: string[];
+  /** Ссылки портала: если есть, заменяют ссылки на КП из quote_link. */
+  portalLinks: string[];
 }
 
 /** Слияние дублей в разделе: имя + ед. изм. + цена (в копейках); ссылки — уникальные. */
-const mergeDuplicates = (items: ITenderBsmItem[]): IMergedItem[] => {
+const mergeDuplicates = (items: ITenderBsmItem[], kpUrls?: ReadonlyMap<string, string>): IMergedItem[] => {
   const byKey = new Map<string, IMergedItem>();
   for (const item of items) {
     const key = `${normalizeBsmText(item.name)}|${normalizeBsmText(item.unit_code)}|${Math.round(item.price_per_unit * 100)}`;
     let merged = byKey.get(key);
     if (!merged) {
-      merged = { name: item.name, unit: item.unit_code, price: item.price_per_unit, links: [] };
+      merged = { name: item.name, unit: item.unit_code, price: item.price_per_unit, links: [], portalLinks: [] };
       byKey.set(key, merged);
     }
+    const portalUrl = item.kp_file_id ? kpUrls?.get(item.kp_file_id) : undefined;
+    if (portalUrl && !merged.portalLinks.includes(portalUrl)) merged.portalLinks.push(portalUrl);
     const link = (item.quote_link ?? '').trim();
     if (link && !merged.links.includes(link)) merged.links.push(link);
   }
@@ -81,7 +89,10 @@ const mergeDuplicates = (items: ITenderBsmItem[]): IMergedItem[] => {
 };
 
 /** Строки выгрузки: заголовки разделов и материалы с нумерацией. Пустые разделы пропускаются. */
-export const buildTenderBsmExportRows = (items: ITenderBsmItem[]): TenderBsmExportRow[] => {
+export const buildTenderBsmExportRows = (
+  items: ITenderBsmItem[],
+  kpUrls?: ReadonlyMap<string, string>,
+): TenderBsmExportRow[] => {
   const bySection = new Map<BsmSectionCode, ITenderBsmItem[]>();
   for (const item of items) {
     const code = resolveBsmSection(item.cost_category_name, item.detail_cost_category_name);
@@ -101,7 +112,7 @@ export const buildTenderBsmExportRows = (items: ITenderBsmItem[]): TenderBsmExpo
       engineeringShown = true;
     }
     rows.push({ kind: 'section', level: isSub ? 2 : 1, number: section.code, title: section.title });
-    const merged = mergeDuplicates([...sectionItems].sort(compareItems));
+    const merged = mergeDuplicates([...sectionItems].sort(compareItems), kpUrls);
     merged.forEach((m, i) => {
       rows.push({
         kind: 'item',
@@ -109,7 +120,7 @@ export const buildTenderBsmExportRows = (items: ITenderBsmItem[]): TenderBsmExpo
         name: m.name,
         unit: m.unit,
         price: m.price,
-        links: m.links,
+        links: m.portalLinks.length > 0 ? m.portalLinks : m.links,
       });
     });
   }
@@ -189,7 +200,13 @@ const writeItemRow = (ws: XLSX.WorkSheet, r: number, row: Extract<TenderBsmExpor
   putCell(ws, r, 6, linkCell);
 };
 
-const writeNotes = (ws: XLSX.WorkSheet, lastRow: number): void => {
+/** ДД.ММ.ГГГГ; null, если дата не разобралась. */
+const formatExpiry = (iso: string): string | null => {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? null : date.toLocaleDateString('ru-RU');
+};
+
+const writeNotes = (ws: XLSX.WorkSheet, lastRow: number, kpExpiresAt?: string | null): void => {
   const base = { alignment: { horizontal: 'left', vertical: 'center' } };
   // Две пустые строки после материалов, затем примечание без рамок.
   putCell(ws, lastRow + 2, 2, {
@@ -202,6 +219,13 @@ const writeNotes = (ws: XLSX.WorkSheet, lastRow: number): void => {
     v: 'Материал с Доставкой и НДС',
     s: { ...base, font: { ...FONT, color: { rgb: 'FFFF0000' } } },
   });
+  const expiry = kpExpiresAt ? formatExpiry(kpExpiresAt) : null;
+  if (!expiry) return;
+  putCell(ws, lastRow + 4, 2, {
+    t: 's',
+    v: `Ссылки на КП действительны до ${expiry}`,
+    s: { ...base, font: { ...FONT, color: { rgb: 'FFFF0000' } } },
+  });
 };
 
 /** Книга Excel с листом «БСМ» (без записи на диск). */
@@ -209,8 +233,7 @@ export const buildTenderBsmWorkbook = (
   items: ITenderBsmItem[],
   meta: ITenderBsmExportMeta,
 ): XLSX.WorkBook => {
-  void meta;
-  const rows = buildTenderBsmExportRows(items);
+  const rows = buildTenderBsmExportRows(items, meta.kpUrls);
   const ws: XLSX.WorkSheet = {};
   writeTitleAndHeader(ws);
 
@@ -221,9 +244,9 @@ export const buildTenderBsmWorkbook = (
     r++;
   }
   const lastRow = r - 1;
-  writeNotes(ws, lastRow);
+  writeNotes(ws, lastRow, meta.kpExpiresAt);
 
-  ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: lastRow + 3, c: LAST_COL } });
+  ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: lastRow + (meta.kpExpiresAt ? 4 : 3), c: LAST_COL } });
   ws['!cols'] = COLUMN_WIDTHS.map((wch) => ({ wch }));
   ws['!merges'] = [{ s: { r: 1, c: FIRST_COL }, e: { r: 2, c: LAST_COL } }];
   ws['!autofilter'] = { ref: `B4:G${lastRow + 1}` };

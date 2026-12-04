@@ -30,6 +30,7 @@ interface ITenderBsmToolbarProps {
   selectedCount: number;
   onDeleteSelected: () => void;
   onExport: () => void;
+  exportLoading?: boolean;
   shownCount: number;
   totalCount: number;
 }
@@ -50,6 +51,7 @@ export const TenderBsmToolbar: FC<ITenderBsmToolbarProps> = ({
   selectedCount,
   onDeleteSelected,
   onExport,
+  exportLoading = false,
   shownCount,
   totalCount,
 }) => (
@@ -114,7 +116,7 @@ export const TenderBsmToolbar: FC<ITenderBsmToolbarProps> = ({
         </Popconfirm>
       )}
       <Tooltip title="Выгружаются все строки БСМ, без учёта фильтров">
-        <Button icon={<FileExcelOutlined />} onClick={onExport}>
+        <Button icon={<FileExcelOutlined />} loading={exportLoading} onClick={onExport}>
           Экспорт в Excel
         </Button>
       </Tooltip>

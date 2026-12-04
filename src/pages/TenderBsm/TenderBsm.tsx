@@ -4,8 +4,10 @@ import { Button, Card, Empty, Select, Table, Typography, message, theme } from '
 import { ReloadOutlined, UploadOutlined } from '@ant-design/icons';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { useTableScrollY } from '../Analytics/ObjectComparison/hooks/useTableScrollY';
+import { createTenderBsmKpLinks } from '../../lib/api/tenderBsm';
 import type { ITenderBsmItem } from '../../lib/api/tenderBsm';
 import { useTenderBsm } from './hooks/useTenderBsm';
+import { useTenderKpOptions } from './hooks/useTenderKpOptions';
 import { TenderBsmSelectionScreen } from './components/TenderBsmSelectionScreen';
 import { TenderBsmToolbar } from './components/TenderBsmToolbar';
 import type { IExpenseOption } from './components/TenderBsmToolbar';
@@ -71,6 +73,8 @@ const TenderBsm: FC = () => {
   const [modal, setModal] = useState<IModalState>({ open: false, item: null });
   const [refreshOpen, setRefreshOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const { options: kpOptions, loading: kpLoading } = useTenderKpOptions(selectedTender?.tender_number?.trim() || null);
 
   // Категории: порядок по минимальному category_order, '—' (без категории) в конце.
   const categoryOptions = useMemo<IExpenseOption[]>(() => {
@@ -163,8 +167,8 @@ const TenderBsm: FC = () => {
 
   const handleDeleteOne = useCallback((id: string) => deleteItems([id]), [deleteItems]);
   const columns = useMemo(
-    () => buildTenderBsmColumns({ onUpdate: updateItem, onDelete: handleDeleteOne }),
-    [updateItem, handleDeleteOne],
+    () => buildTenderBsmColumns({ onUpdate: updateItem, onDelete: handleDeleteOne, kpOptions, kpLoading }),
+    [updateItem, handleDeleteOne, kpOptions, kpLoading],
   );
 
   const openCreate = () => setModal({ open: true, item: null });
@@ -180,13 +184,35 @@ const TenderBsm: FC = () => {
     }
   };
 
-  const handleExport = () => {
-    const ok = exportTenderBsmToExcel(items, {
+  const handleExport = async () => {
+    if (exporting || !selectedTenderId) return;
+    const meta = {
       tenderTitle: selectedTenderTitle ?? '',
       tenderNumber: selectedTender?.tender_number ?? '',
       version: selectedVersion,
-    });
-    if (!ok) message.info('Нет строк для выгрузки');
+    };
+    const kpIds = new Set(items.flatMap((item) => (item.kp_file_id ? [item.kp_file_id] : [])));
+    if (kpIds.size === 0) {
+      if (!exportTenderBsmToExcel(items, meta)) message.info('Нет строк для выгрузки');
+      return;
+    }
+    setExporting(true);
+    try {
+      // Ссылки портала создаются при каждой выгрузке; при ошибке файл со старыми ссылками не отдаём.
+      const links = await createTenderBsmKpLinks(selectedTenderId);
+      const kpUrls = new Map(links.map((link) => [link.kp_file_id, link.url]));
+      if ([...kpIds].some((id) => !kpUrls.has(id))) {
+        message.error('Не удалось создать ссылки на КП портала: выгрузка отменена');
+        return;
+      }
+      const kpExpiresAt =
+        links.map((link) => link.expires_at).sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null;
+      exportTenderBsmToExcel(items, { ...meta, kpUrls, kpExpiresAt });
+    } catch (error) {
+      message.error(`Не удалось создать ссылки на КП портала: ${error instanceof Error ? error.message : 'ошибка запроса'}`);
+    } finally {
+      setExporting(false);
+    }
   };
 
   if (!selectedTenderId) {
@@ -314,7 +340,8 @@ const TenderBsm: FC = () => {
         onImport={() => setImportOpen(true)}
         selectedCount={visibleSelectedIds.length}
         onDeleteSelected={() => void handleDeleteSelected()}
-        onExport={handleExport}
+        onExport={() => void handleExport()}
+        exportLoading={exporting}
         shownCount={filteredItems.length}
         totalCount={items.length}
       />
@@ -341,6 +368,8 @@ const TenderBsm: FC = () => {
         item={modal.item}
         units={units}
         costOptions={costOptions}
+        kpOptions={kpOptions}
+        kpLoading={kpLoading}
         defaultCostId={defaultCostId}
         onCancel={closeModal}
         onCreate={createItem}

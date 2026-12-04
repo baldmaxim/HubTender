@@ -1160,6 +1160,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS tender_kp_files_name_uq
 CREATE INDEX IF NOT EXISTS tender_kp_files_tender_idx
     ON public.tender_kp_files (btrim(tender_number));
 
+-- tender_bsm_items.kp_file_id → tender_kp_files (после pkey КП; см. incremental/2026_12_tender_bsm_kp_file.sql)
+ALTER TABLE public.tender_bsm_items ADD CONSTRAINT tender_bsm_items_kp_file_id_fkey
+    FOREIGN KEY (kp_file_id) REFERENCES public.tender_kp_files(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS tender_bsm_items_kp_file_idx
+    ON public.tender_bsm_items (kp_file_id) WHERE kp_file_id IS NOT NULL;
+
 -- tender_kp_share_links
 ALTER TABLE public.tender_kp_share_links ADD CONSTRAINT tender_kp_share_links_pkey
     PRIMARY KEY (id);

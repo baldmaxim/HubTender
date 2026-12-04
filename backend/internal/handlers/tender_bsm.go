@@ -22,6 +22,7 @@ type tenderBsmServicer interface {
 	Create(ctx context.Context, tenderID string, in services.TenderBsmCreateInput) (*repository.TenderBsmItem, error)
 	Update(ctx context.Context, tenderID, itemID string, in services.TenderBsmUpdateInput) (*repository.TenderBsmItem, error)
 	Delete(ctx context.Context, tenderID string, ids []string) (int, error)
+	KPLinks(ctx context.Context, p services.QAPrincipal, tenderID string) ([]services.TenderBsmKPLink, error)
 }
 
 // TenderBsmHandler serves /api/v1/tenders/{id}/bsm*.
@@ -52,6 +53,8 @@ func (h *TenderBsmHandler) renderErr(w http.ResponseWriter, r *http.Request, err
 		apierr.BadRequest(verr.Message).Render(w)
 	case errors.Is(err, repository.ErrTenderBsmCostNotFound):
 		apierr.BadRequest("Затрата не найдена").Render(w)
+	case errors.Is(err, repository.ErrTenderBsmKPFileNotInTender):
+		apierr.BadRequest("Файл КП не относится к этому тендеру").Render(w)
 	case errors.Is(err, repository.ErrTenderBsmTenderNotFound):
 		apierr.NotFound("Тендер не найден").Render(w)
 	case errors.Is(err, repository.ErrTenderBsmItemNotFound):
@@ -185,4 +188,32 @@ func (h *TenderBsmHandler) DeleteItems(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	renderJSON(w, r, http.StatusOK, dataEnvelope{Data: map[string]int{"deleted": n}})
+}
+
+// KPLinks handles POST /api/v1/tenders/{id}/bsm/kp-links: новые 30-дневные внешние ссылки
+// на файлы КП, привязанные к строкам БСМ. Ответ — голый {"links":[…]}, как у «КП тендера».
+func (h *TenderBsmHandler) KPLinks(w http.ResponseWriter, r *http.Request) {
+	tenderID, ok := tenderBsmTenderID(w, r)
+	if !ok {
+		return
+	}
+	p, ok := qaPrincipal(w, r)
+	if !ok {
+		return
+	}
+	links, err := h.svc.KPLinks(r.Context(), p, tenderID)
+	if err != nil {
+		var ke *services.KPError
+		var qe *repository.QAError
+		if errors.As(err, &ke) || errors.As(err, &qe) {
+			kpFail(w, r, err, "failed to create bsm kp links")
+			return
+		}
+		h.renderErr(w, r, err, "failed to create bsm kp links")
+		return
+	}
+	if links == nil {
+		links = []services.TenderBsmKPLink{}
+	}
+	kpJSON(w, r, http.StatusOK, map[string]any{"links": links})
 }

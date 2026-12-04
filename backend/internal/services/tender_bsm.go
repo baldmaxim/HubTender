@@ -2,12 +2,14 @@ package services
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/su10/hubtender/backend/internal/calc"
@@ -275,12 +277,36 @@ type TenderBsmCreateInput struct {
 	DetailCostCategoryID string  `json:"detail_cost_category_id"`
 }
 
+// TenderBsmOptUUID — необязательное поле JSON, различающее «поля нет» (Set=false),
+// null (Set=true, Value=nil — очистить) и строку (Set=true, Value — UUID).
+type TenderBsmOptUUID struct {
+	Set   bool
+	Value *string
+}
+
+// UnmarshalJSON принимает null или строку; иной тип — ошибка разбора (400).
+func (o *TenderBsmOptUUID) UnmarshalJSON(b []byte) error {
+	o.Set = true
+	if string(b) == "null" {
+		o.Value = nil
+		return nil
+	}
+	var v string
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	o.Value = &v
+	return nil
+}
+
 // TenderBsmUpdateInput — тело PATCH …/bsm/items/{itemId}; nil — поле не передано.
+// KPFileID: нет поля — не трогать, null — снять привязку, UUID — привязать файл КП.
 type TenderBsmUpdateInput struct {
-	Name         *string  `json:"name"`
-	UnitCode     *string  `json:"unit_code"`
-	PricePerUnit *float64 `json:"price_per_unit"`
-	QuoteLink    *string  `json:"quote_link"`
+	Name         *string          `json:"name"`
+	UnitCode     *string          `json:"unit_code"`
+	PricePerUnit *float64         `json:"price_per_unit"`
+	QuoteLink    *string          `json:"quote_link"`
+	KPFileID     TenderBsmOptUUID `json:"kp_file_id"`
 }
 
 // ValidateTenderBsmCreate проверяет и нормализует ручную строку.
@@ -308,7 +334,7 @@ func ValidateTenderBsmCreate(in TenderBsmCreateInput) (repository.TenderBsmCreat
 // ValidateTenderBsmUpdate проверяет частичную правку: хотя бы одно поле.
 func ValidateTenderBsmUpdate(in TenderBsmUpdateInput) (repository.TenderBsmUpdate, error) {
 	var out repository.TenderBsmUpdate
-	if in.Name == nil && in.UnitCode == nil && in.PricePerUnit == nil && in.QuoteLink == nil {
+	if in.Name == nil && in.UnitCode == nil && in.PricePerUnit == nil && in.QuoteLink == nil && !in.KPFileID.Set {
 		return out, bsmInvalid("Не передано ни одного поля для изменения")
 	}
 	if in.Name != nil {
@@ -339,6 +365,16 @@ func ValidateTenderBsmUpdate(in TenderBsmUpdateInput) (repository.TenderBsmUpdat
 		}
 		out.SetQuoteLink, out.QuoteLink = true, v
 	}
+	if in.KPFileID.Set {
+		out.SetKPFileID = true
+		if in.KPFileID.Value != nil {
+			id := strings.TrimSpace(*in.KPFileID.Value)
+			if !IsTenderBsmUUID(id) {
+				return out, bsmInvalid("Некорректный идентификатор файла КП")
+			}
+			out.KPFileID = &id
+		}
+	}
 	return out, nil
 }
 
@@ -347,11 +383,18 @@ func ValidateTenderBsmUpdate(in TenderBsmUpdateInput) (repository.TenderBsmUpdat
 // TenderBsmService — БСМ по тендеру.
 type TenderBsmService struct {
 	repo *repository.TenderBsmRepo
+	kp   *TenderKPService // внешние ссылки на файлы КП; nil — kp-links недоступны
 }
 
 // NewTenderBsmService creates a TenderBsmService.
 func NewTenderBsmService(repo *repository.TenderBsmRepo) *TenderBsmService {
 	return &TenderBsmService{repo: repo}
+}
+
+// WithKP подключает сервис «КП тендера» (доступ к КП и внешние ссылки для kp-links).
+func (s *TenderBsmService) WithKP(kp *TenderKPService) *TenderBsmService {
+	s.kp = kp
+	return s
 }
 
 // List возвращает строки БСМ (только чтение; БСМ изначально пустая).
@@ -443,4 +486,49 @@ func (s *TenderBsmService) Delete(ctx context.Context, tenderID string, ids []st
 		return 0, fmt.Errorf("tenderBsmService.Delete: %w", err)
 	}
 	return n, nil
+}
+
+// TenderBsmKPLinkTTLDays — срок внешней ссылки на файл КП при выгрузке БСМ.
+const TenderBsmKPLinkTTLDays = 30
+
+// TenderBsmKPLink — новая внешняя ссылка на файл КП, привязанный к строкам БСМ.
+type TenderBsmKPLink struct {
+	KPFileID  string    `json:"kp_file_id"`
+	URL       string    `json:"url"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// KPLinks создаёт по одной новой 30-дневной внешней ссылке на каждый различный файл КП,
+// привязанный к не удалённым строкам БСМ тендера. Нужен доступ к КП тендера (иначе 403).
+// Ссылки создаются по одной; первая ошибка прерывает вызов (уже созданные ссылки остаются,
+// токен по ним не выдан и они истекут сами). Файл, удалённый между чтением и созданием, пропускается.
+func (s *TenderBsmService) KPLinks(ctx context.Context, p QAPrincipal, tenderID string) ([]TenderBsmKPLink, error) {
+	if s.kp == nil {
+		return nil, errors.New("tenderBsmService.KPLinks: KP service not configured")
+	}
+	num, err := s.repo.TenderNumber(ctx, tenderID)
+	if err != nil {
+		return nil, err
+	}
+	sess, err := s.kp.Open(ctx, p, num)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := s.repo.KPFileIDs(ctx, tenderID)
+	if err != nil {
+		return nil, fmt.Errorf("tenderBsmService.KPLinks: %w", err)
+	}
+	links := make([]TenderBsmKPLink, 0, len(ids))
+	for _, id := range ids {
+		c, err := s.kp.CreateShareLink(ctx, sess, id, TenderBsmKPLinkTTLDays)
+		if err != nil {
+			var ke *KPError
+			if errors.As(err, &ke) && ke.Code == KPCodeNotFound {
+				continue
+			}
+			return nil, fmt.Errorf("tenderBsmService.KPLinks: file %s: %w", id, err)
+		}
+		links = append(links, TenderBsmKPLink{KPFileID: id, URL: c.URL, ExpiresAt: c.ExpiresAt})
+	}
+	return links, nil
 }

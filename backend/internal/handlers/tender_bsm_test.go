@@ -55,6 +55,10 @@ func (s *stubTenderBsmSvc) Delete(context.Context, string, []string) (int, error
 	return 2, s.err
 }
 
+func (s *stubTenderBsmSvc) KPLinks(context.Context, services.QAPrincipal, string) ([]services.TenderBsmKPLink, error) {
+	return nil, s.err
+}
+
 const bsmTestTender = "11111111-1111-1111-1111-111111111111"
 
 func bsmDo(t *testing.T, svc *stubTenderBsmSvc, method, path, body string) *httptest.ResponseRecorder {
@@ -67,6 +71,7 @@ func bsmDo(t *testing.T, svc *stubTenderBsmSvc, method, path, body string) *http
 	r.Post("/api/v1/tenders/{id}/bsm/items", h.CreateItem)
 	r.Patch("/api/v1/tenders/{id}/bsm/items/{itemId}", h.UpdateItem)
 	r.Post("/api/v1/tenders/{id}/bsm/items/delete", h.DeleteItems)
+	r.Post("/api/v1/tenders/{id}/bsm/kp-links", h.KPLinks)
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
@@ -101,6 +106,11 @@ func TestTenderBsmHandler_StatusCodes(t *testing.T) {
 		{"import валидация", &services.TenderBsmValidationError{Message: "Строка 1: Цена не может быть отрицательной"}, "POST", base + "/import", `{"rows":[]}`, 400},
 		{"import затрата не найдена", fmt.Errorf("w: %w", repository.ErrTenderBsmCostNotFound), "POST", base + "/import", `{"rows":[]}`, 400},
 		{"import тендер не найден", fmt.Errorf("w: %w", repository.ErrTenderBsmTenderNotFound), "POST", base + "/import", `{"rows":[]}`, 404},
+		{"update kp_file_id null", nil, "PATCH", base + "/items/" + bsmTestTender, `{"kp_file_id":null}`, 200},
+		{"update kp_file_id не строка", nil, "PATCH", base + "/items/" + bsmTestTender, `{"kp_file_id":5}`, 400},
+		{"update файл КП чужого тендера", fmt.Errorf("w: %w", repository.ErrTenderBsmKPFileNotInTender), "PATCH", base + "/items/" + bsmTestTender, `{"kp_file_id":"` + bsmTestTender + `"}`, 400},
+		{"kp-links без входа", nil, "POST", base + "/kp-links", ``, 401},
+		{"kp-links плохой id тендера", nil, "POST", "/api/v1/tenders/zzz/bsm/kp-links", ``, 400},
 		{"плохой id тендера", nil, "GET", "/api/v1/tenders/zzz/bsm", ``, 400},
 		{"плохой id строки", nil, "PATCH", base + "/items/zzz", `{"name":"a"}`, 400},
 		{"битый JSON", nil, "POST", base + "/items", `{`, 400},

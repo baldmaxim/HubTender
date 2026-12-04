@@ -116,6 +116,16 @@
   min-width: 0;
 }
 
+.kpSelect {
+  width: 100%;
+  text-align: left;
+}
+
+.kpFolder {
+  font-size: 12px;
+  opacity: 0.65;
+}
+
 .linkIcon {
   flex: none;
   display: inline-flex;
@@ -378,6 +388,10 @@
   .modalRoot :global(.ant-input),
   .modalRoot :global(.ant-input-number-input),
   .modalRoot :global(.ant-select-selection-search-input) {
+    font-size: 16px;
+  }
+
+  .page :global(.ant-select .ant-select-selection-search .ant-select-selection-search-input) {
     font-size: 16px;
   }
 
