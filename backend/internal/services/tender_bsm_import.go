@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -44,6 +45,85 @@ func NormalizeBsmName(s string) string {
 		}
 	}
 	return b.String()
+}
+
+// bsmDupKey — ключ дубля: нормализованное наименование и цена в копейках.
+// Единица и затрата в ключ не входят. Пустое имя — ключа нет (ok=false).
+func bsmDupKey(name string, price float64) (string, bool) {
+	n := NormalizeBsmName(name)
+	if n == "" {
+		return "", false
+	}
+	return n + "|" + strconv.FormatInt(bsmCents(price), 10), true
+}
+
+// PlanTenderBsmRefreshGroups — чистый отбор групп «Обновить из расчёта».
+//
+// Группы с seed_key, уже имеющимся в таблице (existingKeys, в том числе удалённые
+// строки), проходят без изменений. Остальные (новые) сперва фильтруются порогом
+// TenderBsmGroupAboveMinSum (ниже порога — отбрасываются молча), затем дедуплицируются:
+// группа отбрасывается (duplicates++), если её ключ (наименование + цена в копейках)
+// совпал с любой видимой строкой тендера. Среди новых групп с одним ключом остаётся
+// одна — с большей суммой (количество × цена), при равенстве — с меньшим seed_key;
+// количества не сливаются. Порядок результата — порядок входа.
+func PlanTenderBsmRefreshGroups(groups []repository.TenderBsmSeedGroup, existingKeys map[string]struct{}, visible []repository.TenderBsmVisibleRow) ([]repository.TenderBsmSeedGroup, int) {
+	taken := make(map[string]struct{}, len(visible))
+	for _, v := range visible {
+		if k, ok := bsmDupKey(v.Name, v.PricePerUnit); ok {
+			taken[k] = struct{}{}
+		}
+	}
+
+	// best — индекс победителя среди новых групп с данным ключом.
+	best := map[string]int{}
+	candidates := make([]int, 0, len(groups)) // новые группы выше порога, с ключом
+	keep := make([]bool, len(groups))
+	for i, g := range groups {
+		if _, exists := existingKeys[g.SeedKey]; exists {
+			keep[i] = true
+			continue
+		}
+		if !repository.TenderBsmGroupAboveMinSum(g.Quantity, g.PricePerUnit) {
+			continue
+		}
+		k, ok := bsmDupKey(g.Name, g.PricePerUnit)
+		if !ok {
+			keep[i] = true // пустое наименование дублем не считается
+			continue
+		}
+		candidates = append(candidates, i)
+		if j, seen := best[k]; !seen || bsmGroupBetter(g, groups[j]) {
+			best[k] = i
+		}
+	}
+
+	duplicates := 0
+	for _, i := range candidates {
+		g := groups[i]
+		k, _ := bsmDupKey(g.Name, g.PricePerUnit)
+		if _, dup := taken[k]; dup || best[k] != i {
+			duplicates++
+			continue
+		}
+		keep[i] = true
+	}
+
+	out := make([]repository.TenderBsmSeedGroup, 0, len(groups))
+	for i, g := range groups {
+		if keep[i] {
+			out = append(out, g)
+		}
+	}
+	return out, duplicates
+}
+
+// bsmGroupBetter — a предпочтительнее b: больше сумма, при равенстве меньший seed_key.
+func bsmGroupBetter(a, b repository.TenderBsmSeedGroup) bool {
+	sa, sb := bsmCents(a.Quantity*a.PricePerUnit), bsmCents(b.Quantity*b.PricePerUnit)
+	if sa != sb {
+		return sa > sb
+	}
+	return a.SeedKey < b.SeedKey
 }
 
 // TenderBsmImportRowInput — строка тела POST …/bsm/import.

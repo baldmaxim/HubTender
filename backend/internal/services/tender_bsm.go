@@ -435,14 +435,14 @@ func ValidateTenderBsmRefreshScope(in TenderBsmRefreshInput) (repository.TenderB
 	return out, nil
 }
 
-// Refresh добавляет новые группы расчёта выбранной затраты (дороже порога) и
-// освежает количество существующих; правки не трогает.
+// Refresh добавляет новые группы расчёта выбранной затраты (дороже порога, без
+// дублей по наименованию и цене) и освежает количество существующих; правки не трогает.
 func (s *TenderBsmService) Refresh(ctx context.Context, tenderID string, in TenderBsmRefreshInput) (*repository.TenderBsmRefreshResult, error) {
 	scope, err := ValidateTenderBsmRefreshScope(in)
 	if err != nil {
 		return nil, err
 	}
-	res, err := s.repo.Refresh(ctx, tenderID, scope, BuildTenderBsmSeed)
+	res, err := s.repo.Refresh(ctx, tenderID, scope, BuildTenderBsmSeed, PlanTenderBsmRefreshGroups)
 	if err != nil {
 		return nil, fmt.Errorf("tenderBsmService.Refresh: %w", err)
 	}

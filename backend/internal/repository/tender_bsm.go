@@ -124,6 +124,9 @@ type TenderBsmRefreshResult struct {
 	Added    int             `json:"added"`
 	Updated  int             `json:"updated"`
 	Obsolete int             `json:"obsolete"`
+	// Duplicates — новые группы выше порога, отброшенные как дубли (то же
+	// наименование и цена, что у уже существующей строки или другой новой группы).
+	Duplicates int `json:"duplicates"`
 }
 
 // TenderBsmImportRow — проверенная строка файла импорта (единица и ссылка могут быть пустыми).
@@ -164,6 +167,12 @@ type TenderBsmImportPlan struct {
 
 // TenderBsmImportPlanner строит план импорта по видимым строкам и строкам файла.
 type TenderBsmImportPlanner func(existing []TenderBsmVisibleRow, rows []TenderBsmImportRow) TenderBsmImportPlan
+
+// TenderBsmRefreshPlanner отбирает группы расчёта для записи: существующие ключи
+// (existingKeys — seed_key всех строк тендера, включая удалённые) проходят как
+// есть, новые — после порога и дедупликации по видимым строкам. Возвращает
+// отобранные группы и число отброшенных дублей.
+type TenderBsmRefreshPlanner func(groups []TenderBsmSeedGroup, existingKeys map[string]struct{}, visible []TenderBsmVisibleRow) ([]TenderBsmSeedGroup, int)
 
 // TenderBsmImportResult — итог импорта: весь видимый список и счётчики.
 type TenderBsmImportResult struct {
@@ -270,7 +279,9 @@ func (r *TenderBsmRepo) List(ctx context.Context, tenderID string) ([]TenderBsmI
 // Выпавшими считаются живые посеянные строки ЭТОЙ ЖЕ затраты, ключей которых нет
 // среди ВСЕХ групп области (в том числе ниже порога): им обнуляется количество.
 // Строки других затрат и ранее посеянные вспомогательные в счётчики не входят.
-func (r *TenderBsmRepo) Refresh(ctx context.Context, tenderID string, scope TenderBsmRefreshScope, build TenderBsmSeedBuilder) (*TenderBsmRefreshResult, error) {
+// Новые группы дополнительно проходят plan: дубли (то же наименование и цена, что
+// у живой строки тендера или другой новой группы) не вставляются.
+func (r *TenderBsmRepo) Refresh(ctx context.Context, tenderID string, scope TenderBsmRefreshScope, build TenderBsmSeedBuilder, plan TenderBsmRefreshPlanner) (*TenderBsmRefreshResult, error) {
 	tx, err := r.begin(ctx, tenderID)
 	if err != nil {
 		return nil, fmt.Errorf("tenderBsmRepo.Refresh: %w", err)
@@ -281,8 +292,17 @@ func (r *TenderBsmRepo) Refresh(ctx context.Context, tenderID string, scope Tend
 	if err != nil {
 		return nil, fmt.Errorf("tenderBsmRepo.Refresh: %w", err)
 	}
-	res := &TenderBsmRefreshResult{}
-	flags, err := upsertBsmGroups(ctx, tx, tenderID, groups)
+	existingKeys, err := loadBsmSeedKeys(ctx, tx, tenderID)
+	if err != nil {
+		return nil, fmt.Errorf("tenderBsmRepo.Refresh: %w", err)
+	}
+	visible, err := loadBsmVisibleRows(ctx, tx, tenderID)
+	if err != nil {
+		return nil, fmt.Errorf("tenderBsmRepo.Refresh: %w", err)
+	}
+	selected, duplicates := plan(groups, existingKeys, visible)
+	res := &TenderBsmRefreshResult{Duplicates: duplicates}
+	flags, err := upsertBsmGroups(ctx, tx, tenderID, selected)
 	if err != nil {
 		return nil, fmt.Errorf("tenderBsmRepo.Refresh: upsert: %w", err)
 	}
@@ -294,7 +314,7 @@ func (r *TenderBsmRepo) Refresh(ctx context.Context, tenderID string, scope Tend
 		}
 	}
 
-	// Ключи — ВСЕХ групп области (до порога). Пустой срез не должен превращаться в
+	// Ключи — ВСЕХ групп области (до порога и дедупликации). Пустой срез не должен превращаться в
 	// NULL: NOT (x = ANY(NULL)) — NULL, и «выпавшей» не стала бы ни одна строка.
 	keys := make([]string, 0, len(groups))
 	for _, g := range groups {
@@ -430,6 +450,25 @@ func loadBsmVisibleRows(ctx context.Context, tx pgx.Tx, tenderID string) ([]Tend
 			return nil, fmt.Errorf("scan visible row: %w", err)
 		}
 		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+// loadBsmSeedKeys — seed_key всех строк тендера, живых и удалённых.
+func loadBsmSeedKeys(ctx context.Context, tx pgx.Tx, tenderID string) (map[string]struct{}, error) {
+	rows, err := tx.Query(ctx,
+		`SELECT seed_key FROM public.tender_bsm_items WHERE tender_id = $1::uuid AND seed_key IS NOT NULL`, tenderID)
+	if err != nil {
+		return nil, fmt.Errorf("seed keys: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]struct{}{}
+	for rows.Next() {
+		var k string
+		if err := rows.Scan(&k); err != nil {
+			return nil, fmt.Errorf("scan seed key: %w", err)
+		}
+		out[k] = struct{}{}
 	}
 	return out, rows.Err()
 }

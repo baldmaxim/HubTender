@@ -698,3 +698,36 @@ func TestTenderBsmIntegration_UnknownTenderAndForeignItem(t *testing.T) {
 		t.Fatalf("строка должна остаться: %d, %v", len(items), err)
 	}
 }
+
+// Одно наименование и цена в двух детализациях одной категории: «Обновить из расчёта»
+// категории вставляет одну строку (с большей суммой) и считает дубль; повторное
+// обновление и обновление соседней детализации дублей не плодят.
+func TestTenderBsmIntegration_RefreshSkipsDuplicates(t *testing.T) {
+	f := newBsmFixture(t)
+	ctx := context.Background()
+	svc := NewTenderBsmService(repository.NewTenderBsmRepo(f.pool))
+
+	f.addBoqIn(f.dccID, "m1", 12000, 100, "RUB", "в цене", 0, "основн.", "")
+	f.addBoqIn(f.dcc2ID, "m1", 20000, 100, "RUB", "в цене", 0, "основн.", "")
+
+	res, err := svc.Refresh(ctx, f.tenderID, bsmCat(f.catID))
+	if err != nil || res.Added != 1 || res.Duplicates != 1 || len(res.Items) != 1 {
+		t.Fatalf("категория: %+v, %v, want +1, дублей 1", res, err)
+	}
+	if res.Items[0].DetailCostCategoryID == nil || *res.Items[0].DetailCostCategoryID != f.dcc2ID ||
+		res.Items[0].Quantity == nil || *res.Items[0].Quantity != 20000 {
+		t.Fatalf("остаться должна строка с большей суммой: %+v", res.Items[0])
+	}
+
+	// Соседняя детализация: ключ уже занят видимой строкой — дубль, строка не вставляется.
+	res, err = svc.Refresh(ctx, f.tenderID, bsmDetail(f.dccID))
+	if err != nil || res.Added != 0 || res.Duplicates != 1 || len(res.Items) != 1 || f.countRows() != 1 {
+		t.Fatalf("детализация 1: %+v, %v, want +0, дублей 1", res, err)
+	}
+
+	// Повтор по детализации с уже существующим ключом: обычное обновление, дублей нет.
+	res, err = svc.Refresh(ctx, f.tenderID, bsmDetail(f.dcc2ID))
+	if err != nil || res.Added != 0 || res.Updated != 0 || res.Duplicates != 0 {
+		t.Fatalf("повтор: %+v, %v, want 0/0/0", res, err)
+	}
+}

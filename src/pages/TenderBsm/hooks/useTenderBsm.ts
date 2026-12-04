@@ -314,7 +314,8 @@ export const useTenderBsm = () => {
       const present = new Set(rows.map((item) => item.id));
       setSelectedIds((prev) => prev.filter((id) => present.has(id)));
       message.success(
-        `Добавлено ${result.added}, обновлено ${result.updated}, выпало из расчёта ${result.obsolete}`,
+        `Добавлено ${result.added}, обновлено ${result.updated}, выпало из расчёта ${result.obsolete}` +
+          (result.duplicates > 0 ? `, пропущено дублей ${result.duplicates}` : ''),
       );
       return true;
     } catch (error) {

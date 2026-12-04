@@ -81,7 +81,8 @@ export const TenderBsmRefreshModal: FC<ITenderBsmRefreshModalProps> = ({
       rootClassName={styles.modalRoot}
     >
       <Paragraph type="secondary">
-        Добавятся материалы выбранной затраты с суммой больше {MIN_SUM_TEXT}{'\u00a0'}₽. У уже добавленных обновятся
+        Добавятся материалы выбранной затраты с суммой больше {MIN_SUM_TEXT}{'\u00a0'}₽; материал с тем же
+        наименованием и ценой, что уже есть в БСМ, не добавляется. У уже добавленных обновятся
         количество и число позиций. Правки, ручные и удалённые строки сохранятся.
       </Paragraph>
       <Form form={form} layout="vertical" preserve={false} initialValues={initialValues} requiredMark>
