@@ -45,6 +45,8 @@ type TenderKPService struct {
 	qa      *TenderQAService
 	repo    *repository.TenderKPRepo
 	baseURL string // публичный адрес портала для внешних ссылок (без хвостового /)
+	// shareBaseURL — отдельный домен внешних ссылок (без хвостового /); пусто — baseURL + KPSharePath.
+	shareBaseURL string
 }
 
 // NewTenderKPService creates a TenderKPService; qa даёт проверку доступа и номера тендера.

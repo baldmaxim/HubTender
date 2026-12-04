@@ -47,6 +47,7 @@ Production env-файл живёт на prod-сервере: `/srv/sites/tender.
 | `APP_REFRESH_TOKEN_TTL_DAYS` | TTL refresh-token | `30` |
 | `APP_ENV` | `production` / `staging` / `development` | `production` |
 | `APP_BASE_URL` | публичный origin для password-reset ссылок | `https://tender.su10.ru` |
+| `KP_SHARE_BASE_URL` | необязательно: отдельный домен внешних ссылок КП, `url` = origin + `/` + токен; пусто — `APP_BASE_URL` + `/k/` + токен (см. `docs/TENDER_KP.md`) | `https://kp.su10.ru` |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_FROM` | password-recovery mailer; пустой `SMTP_HOST` → NoopMailer | currently unset → /forgot-password возвращает 503 `email_provider_not_configured` в проде |
 | `CORS_ORIGINS` | Allowed origins (comma-separated) | `https://tender.su10.ru` |
 | `PORT` | Bind port (внутри контейнера) | `3005` (наружу через nginx → `127.0.0.1:3006`) |

@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -59,6 +60,13 @@ type Config struct {
 	// AppBaseURL is the public origin used to build password-reset links
 	// e.g. https://tender.su10.ru. Required when SMTP is configured.
 	AppBaseURL string
+
+	// KPShareBaseURL — необязательный отдельный домен внешних ссылок КП (KP_SHARE_BASE_URL,
+	// например https://kp.su10.ru): url ссылки = KPShareBaseURL + "/" + токен. Пусто — схема
+	// AppBaseURL + "/k/" + токен. Невалидное значение отбрасывается (см. KPShareBaseURLInvalid).
+	KPShareBaseURL string
+	// KPShareBaseURLInvalid — исходное KP_SHARE_BASE_URL, не прошедшее проверку (для warning при старте).
+	KPShareBaseURLInvalid string
 
 	// SMTP. Empty SMTPHost → email sending becomes a no-op. Used by the
 	// password-recovery email flow only; nothing else in the BFF sends mail.
@@ -223,6 +231,7 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 
+	kpShareBase, kpShareInvalid := parseKPShareBaseURL(v.GetString("KP_SHARE_BASE_URL"))
 	cfg := &Config{
 		DatabaseURL:             dbURL,
 		AppJWTIssuer:            appIssuer,
@@ -244,6 +253,8 @@ func Load() (*Config, error) {
 		SentryRelease:           v.GetString("SENTRY_RELEASE"),
 		AppEnv:                  appEnv,
 		AppBaseURL:              strings.TrimRight(strings.TrimSpace(v.GetString("APP_BASE_URL")), "/"),
+		KPShareBaseURL:          kpShareBase,
+		KPShareBaseURLInvalid:   kpShareInvalid,
 		SMTPHost:                v.GetString("SMTP_HOST"),
 		SMTPPort:                v.GetInt("SMTP_PORT"),
 		SMTPUser:                v.GetString("SMTP_USER"),
@@ -345,4 +356,19 @@ func parseCORSOrigins(raw string) []string {
 		}
 	}
 	return out
+}
+
+// parseKPShareBaseURL проверяет KP_SHARE_BASE_URL: http(s) с хостом, без пути, query и fragment
+// (хвостовой "/" допустим и обрезается). Пусто — ("", ""); невалидно — ("", исходное значение).
+func parseKPShareBaseURL(raw string) (base, invalid string) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil ||
+		(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+		return "", raw
+	}
+	return u.Scheme + "://" + u.Host, ""
 }

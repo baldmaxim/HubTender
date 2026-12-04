@@ -181,7 +181,12 @@ func buildDeps(
 	tenderKPRepo := repository.NewTenderKPRepo(pool)
 	tenderKPRepo.SetFileStore(fileStore)
 	tenderQASvc := services.NewTenderQAService(tenderQARepo)
-	tenderKPSvc := services.NewTenderKPService(tenderQASvc, tenderKPRepo).WithBaseURL(cfg.AppBaseURL)
+	if cfg.KPShareBaseURLInvalid != "" {
+		logger.Warn().Msg("KP_SHARE_BASE_URL невалиден (нужен http(s) origin без пути): используется APP_BASE_URL + /k/")
+	}
+	tenderKPSvc := services.NewTenderKPService(tenderQASvc, tenderKPRepo).
+		WithBaseURL(cfg.AppBaseURL).
+		WithShareBaseURL(cfg.KPShareBaseURL)
 	pageViewsRepo := repository.NewPageViewsRepo(pool)
 	userAdminRepo := repository.NewUserAdminRepo(pool)
 	markupRepo := repository.NewMarkupRepo(pool)

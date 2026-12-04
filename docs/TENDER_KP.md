@@ -82,6 +82,29 @@ CREATE INDEX tender_kp_files_tender_idx ON public.tender_kp_files (btrim(tender_
 201: `{"id","url","expires_at"}`; `url` = `AppBaseURL` (без хвостового `/`) + `/k/` + токен,
 например `https://gp.su10.ru/k/A1b2C3d4E5f6`. Если `APP_BASE_URL` пуст — `url` относительный (`/k/…`).
 
+Отдельный домен ссылок: необязательная `KP_SHARE_BASE_URL` (например `https://kp.su10.ru`, читается в
+`internal/config/config.go`). Задана — `url` = `KP_SHARE_BASE_URL` (без хвостового `/`) + `/` + токен, например
+`https://kp.su10.ru/A1b2C3d4E5f6`. Пуста — схема выше. Значение должно быть http(s) origin без пути, query и
+fragment; невалидное — предупреждение в логе при старте и откат на схему `AppBaseURL` + `/k/` (старт не валится).
+Маршрут бэкенда прежний (`/k/{token}`, от `Host` не зависит); nginx домена ссылок проксирует `/<токен>` на него:
+
+```nginx
+server {
+    server_name kp.su10.ru;
+    location ~ "^/([0-9A-Za-z]{12})$" {
+        proxy_pass http://127.0.0.1:3006/k/$1;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
+    }
+    location / { return 404; }
+}
+```
+
 `GET …/share-links` — 200 `{"items":[{"id","expires_at","created_at","created_by_name","revoked_at","open_count",
 "last_opened_at","can_revoke","status":"active|expired|revoked"}]}`, новые сверху. `revoked` приоритетнее `expired`.
 
@@ -120,6 +143,6 @@ location /k/ {
 - `POST /api/v1/tenders/{id}/bsm/kp-links` (без тела) → `{"links":[{"kp_file_id","url","expires_at"}]}`:
   по одной НОВОЙ внешней ссылке на 30 дней на каждый различный файл, привязанный к не удалённым строкам
   (повторный вызов создаёт новые: токен хранится только хэшем). Ссылки создаются тем же кодом, что и
-  «Внешние ссылки» (автор — вызвавший, `url` = `AppBaseURL` + `/k/` + токен). Нужен доступ к КП тендера
+  «Внешние ссылки» (автор — вызвавший, `url` — как у обычной внешней ссылки, см. `KP_SHARE_BASE_URL`). Нужен доступ к КП тендера
   (участник «Вопросов и уточнений», иначе 403). Нет привязанных файлов — `{"links":[]}`.
   Ссылки создаются по одной: при ошибке возвращается ошибка, уже созданные ссылки остаются и истекут сами.

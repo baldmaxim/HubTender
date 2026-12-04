@@ -32,6 +32,21 @@ func (s *TenderKPService) WithBaseURL(base string) *TenderKPService {
 	return s
 }
 
+// WithShareBaseURL задаёт отдельный домен внешних ссылок (cfg.KPShareBaseURL): url = base + "/" + токен.
+// Пусто — прежняя схема WithBaseURL + KPSharePath + токен.
+func (s *TenderKPService) WithShareBaseURL(base string) *TenderKPService {
+	s.shareBaseURL = strings.TrimRight(strings.TrimSpace(base), "/")
+	return s
+}
+
+// shareURL собирает публичный url ссылки по токену.
+func (s *TenderKPService) shareURL(token string) string {
+	if s.shareBaseURL != "" {
+		return s.shareBaseURL + "/" + token
+	}
+	return s.baseURL + KPSharePath + token
+}
+
 // KPShareCreated — ответ POST …/share-links. Токен виден только здесь.
 type KPShareCreated struct {
 	ID        string    `json:"id"`
@@ -78,7 +93,7 @@ func (s *TenderKPService) CreateShareLink(ctx context.Context, sess *QASession, 
 	if !found {
 		return nil, errKPFileNotFound()
 	}
-	return &KPShareCreated{ID: id, URL: s.baseURL + KPSharePath + token, ExpiresAt: expires}, nil
+	return &KPShareCreated{ID: id, URL: s.shareURL(token), ExpiresAt: expires}, nil
 }
 
 // ListShareLinks возвращает ссылки файла тендера с флагом прав вызывающего.
