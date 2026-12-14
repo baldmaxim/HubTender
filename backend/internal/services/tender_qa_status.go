@@ -87,9 +87,7 @@ func QATransition(in QATransitionInput) (string, *repository.QAError) {
 		return repository.QAStatusDraft, nil
 
 	case QAActionWithdraw:
-		if !in.Rel.IsCoordinator {
-			return "", QAForbiddenError("Снимать вопросы может только координатор")
-		}
+		// Снять вопрос может любой пользователь с доступом к вопросам тендера.
 		if in.Reason == "" {
 			return "", repository.NewQAError(repository.QACodeValidation, "Укажите причину снятия")
 		}

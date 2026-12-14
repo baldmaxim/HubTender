@@ -34,7 +34,7 @@ export const getQuestionPermissions = (q: IQaQuestion, me: IQaMe): IQuestionPerm
     (q.direction === 'incoming' && UNSENT_STATUSES.includes(status));
   if ((isAuthor || isResponsible || coord) && closable) actions.push('close');
   if (coord && status === 'closed') actions.push('reopen');
-  if (coord && status !== 'closed' && status !== 'withdrawn') actions.push('withdraw');
+  if (status !== 'closed' && status !== 'withdrawn') actions.push('withdraw');
 
   return {
     isAuthor,

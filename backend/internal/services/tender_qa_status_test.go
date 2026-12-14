@@ -47,7 +47,8 @@ func TestQATransition(t *testing.T) {
 		{"withdraw: без причины", QATransitionInput{Action: QAActionWithdraw, Status: "draft", Rel: relCoord}, "", repository.QACodeValidation},
 		{"withdraw: закрытый", QATransitionInput{Action: QAActionWithdraw, Status: "closed", Rel: relCoord, Reason: "x"}, "", repository.QACodeInvalidState},
 		{"withdraw: уже снятый", QATransitionInput{Action: QAActionWithdraw, Status: "withdrawn", Rel: relCoord, Reason: "x"}, "", repository.QACodeInvalidState},
-		{"withdraw: автор не может", QATransitionInput{Action: QAActionWithdraw, Status: "draft", Rel: relAuthor, Reason: "x"}, "", repository.QACodeForbidden},
+		{"withdraw: автор может", QATransitionInput{Action: QAActionWithdraw, Status: "draft", Rel: relAuthor, Reason: "x"}, "withdrawn", ""},
+		{"withdraw: любой пользователь", QATransitionInput{Action: QAActionWithdraw, Status: "sent", Rel: QARelation{}, Reason: "x"}, "withdrawn", ""},
 		{"withdraw: пакет сформирован", QATransitionInput{Action: QAActionWithdraw, Status: "ready", Rel: relCoord, Reason: "x", LiveInPackage: true, FormedInPackage: true}, "", repository.QACodeLockedInPackage},
 		{"withdraw: пакет отправлен — можно", QATransitionInput{Action: QAActionWithdraw, Status: "sent", Rel: relCoord, Reason: "x", LiveInPackage: true}, "withdrawn", ""},
 		// close
