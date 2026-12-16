@@ -3,6 +3,7 @@ import { DownloadOutlined, MoreOutlined, LinkOutlined, FolderOutlined, FileTextO
 import type { ColumnsType } from 'antd/es/table';
 import type { MenuProps } from 'antd';
 import type { TenderRecord } from '../hooks/useTendersData';
+import { getKanbanColumnDef } from '../../../Tenders/utils/tenderKanban';
 import { getVersionColor } from '../../../../utils/versionColor';
 import { HOUSING_CLASS_COLORS } from '../../../../utils/housingClassColor';
 
@@ -103,7 +104,11 @@ export const getTendersTableColumns = (params: GetColumnsParams): ColumnsType<Te
       align: 'center',
       render: (deadline: string, record: TenderRecord) => (
         <div>
-          <Text>{record.status === 'completed' ? 'Завершён' : 'В работе'}</Text>
+          {record.registryStatus ? (
+            <Text>{getKanbanColumnDef(record.registryStatus).title}</Text>
+          ) : (
+            <Text type="secondary">—</Text>
+          )}
           <br />
           <Text type="secondary" style={{ fontSize: 11 }}>
             {deadline}
