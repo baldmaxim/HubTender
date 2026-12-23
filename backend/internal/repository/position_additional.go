@@ -178,8 +178,11 @@ func insertAdditionalPositionTx(ctx context.Context, tx pgx.Tx, in CreateAdditio
 // lastInRange is the largest number among the parent's ДОП below the next
 // integer position (nil when the parent has none).
 //
-// Шаг 0.1 (5.1 … 5.9); после 5.9 шаг дробится — 5.91 … 5.99, 5.991 … — и
-// номер никогда не доходит до следующей позиции. Прежний расчёт после x.9
+// Шаг 0.1 (5.1 … 5.9); после 5.9 шаг дробится — 5.91 … 5.99, 5.991 … 5.999 —
+// и номер никогда не доходит до следующей позиции. Дальше шаг дробится сразу на
+// три знака (5.999001 … 5.999999, затем 5.999999001 …): по одному знаку выходило
+// всего 54 ДОП на позицию, и импорт с 222 «доп» под одной строкой падал
+// (№353 «Дворец спорта»). Теперь — более 2000. Прежний расчёт после x.9
 // давал (x+1).0 — дубль номера соседней позиции, а импорт сопоставляет позиции
 // по номеру. Двузначный суффикс (5.10) невозможен: position_number — numeric,
 // 5.10 = 5.1.
@@ -188,14 +191,12 @@ func nextAdditionalPositionNumber(parentNumber float64, lastInRange *float64) (f
 		return roundDecimals(parentNumber+0.1, 6), nil
 	}
 	base := math.Floor(*lastInRange)
-	frac := roundDecimals(*lastInRange-base, 6)
-	step := 0.1
-	for digits := 1; digits <= 6; digits++ {
-		candidate := roundDecimals(frac+step, digits)
+	frac := roundDecimals(*lastInRange-base, 9)
+	for _, digits := range []int{1, 2, 3, 6, 9} {
+		candidate := roundDecimals(frac+math.Pow10(-digits), digits)
 		if candidate > frac && candidate < 1 {
 			return roundDecimals(base+candidate, digits), nil
 		}
-		step /= 10
 	}
 	return 0, fmt.Errorf("nextAdditionalPositionNumber: нет свободного номера после %s",
 		formatPositionNumber(*lastInRange))

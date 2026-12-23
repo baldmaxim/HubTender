@@ -17,6 +17,11 @@ func TestNextAdditionalPositionNumber(t *testing.T) {
 		{"after .91", 5, fptr(5.91), 5.92},
 		{"after .99", 5, fptr(5.99), 5.991},
 		{"after .991", 5, fptr(5.991), 5.992},
+		{"after .999", 5, fptr(5.999), 5.999001},
+		{"after .999999", 5, fptr(5.999999), 5.999999001},
+		// номера, выданные прежней схемой (по одному знаку)
+		{"legacy .9991", 5, fptr(5.9991), 5.999101},
+		{"legacy .999992", 214, fptr(214.999992), 214.999993},
 		{"prod case 1546", 1546, fptr(1546.9), 1546.91},
 		{"legacy fractional parent", 4.1, nil, 4.2},
 	}
@@ -33,6 +38,25 @@ func TestNextAdditionalPositionNumber(t *testing.T) {
 				t.Fatalf("number %v reached the next position", got)
 			}
 		})
+	}
+}
+
+// Массовый импорт создаёт ДОП подряд: №353 «Дворец спорта» — 222 «доп» под №1663.
+func TestNextAdditionalPositionNumberManySiblings(t *testing.T) {
+	for _, parent := range []float64{5, 1663, 99999} {
+		var last *float64
+		prev := parent
+		for i := 1; i <= 2000; i++ {
+			got, err := nextAdditionalPositionNumber(parent, last)
+			if err != nil {
+				t.Fatalf("parent %v, ДОП %d: %v", parent, i, err)
+			}
+			if got <= prev || got >= parent+1 {
+				t.Fatalf("parent %v, ДОП %d: %v after %v", parent, i, got, prev)
+			}
+			prev = got
+			last = &got
+		}
 	}
 }
 
