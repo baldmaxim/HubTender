@@ -12,6 +12,14 @@ import (
 	"github.com/su10/hubtender/backend/pkg/apierr"
 )
 
+// UserAdminRoles — кто управляет пользователями и ролями. Набор совпадает с
+// canManageUsers в src/lib/types/types/users.ts.
+var UserAdminRoles = map[string]bool{
+	"administrator": true,
+	"developer":     true,
+	"director":      true,
+}
+
 // userAdminServicer is the interface UserAdminHandler depends on.
 type userAdminServicer interface {
 	ListTendersForUserAccess(ctx context.Context) ([]repository.TenderForAccessRow, error)

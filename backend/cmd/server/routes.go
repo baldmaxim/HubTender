@@ -501,24 +501,7 @@ func newRouter(
 		r.Get("/api/v1/ai/nomenclature-capability", d.aiAdminH.PilotCapability)
 
 		// Admin user / role management.
-		r.Get("/api/v1/admin/tenders-for-access", d.userAdminH.ListTendersForUserAccess)
-		r.Get("/api/v1/admin/access-users", d.userAdminH.ListAccessUsers)
-		r.Post("/api/v1/admin/tender-extensions", d.userAdminH.SetTenderExtension)
-		r.Get("/api/v1/admin/users/pending", d.userAdminH.ListPending)
-		r.Get("/api/v1/admin/users", d.userAdminH.ListAll)
-		r.Get("/api/v1/admin/users/count-by-role", d.userAdminH.CountByRole)
-		r.Post("/api/v1/admin/users/{id}/approve", d.userAdminH.Approve)
-		r.Delete("/api/v1/admin/users/{id}", d.userAdminH.Delete)
-		r.Patch("/api/v1/admin/users/{id}/access", d.userAdminH.SetAccess)
-		r.Patch("/api/v1/admin/users/{id}", d.userAdminH.UpdateProfile)
-		r.Patch("/api/v1/admin/users/by-role/{code}/allowed-pages", d.userAdminH.SyncPagesByRole)
-
-		r.Get("/api/v1/admin/roles", d.userAdminH.ListRoles)
-		r.Get("/api/v1/admin/roles/by-code", d.userAdminH.FindRoleByCode)
-		r.Get("/api/v1/admin/roles/by-name", d.userAdminH.FindRoleByName)
-		r.Post("/api/v1/admin/roles", d.userAdminH.CreateRole)
-		r.Patch("/api/v1/admin/roles/{code}/allowed-pages", d.userAdminH.UpdateRolePages)
-		r.Delete("/api/v1/admin/roles/{code}", d.userAdminH.DeleteRole)
+		registerUserAdminRoutes(r, d.userAdminH)
 
 		// Markup tactics + parameters + percentages + pricing + exclusions.
 		r.Get("/api/v1/markup/tactics", d.markupH.ListTactics)
@@ -561,6 +544,33 @@ func newRouter(
 	r.Get("/api/v1/ws", d.wsH.Serve)
 
 	return r
+}
+
+// registerUserAdminRoutes — управление пользователями и ролями. Только роли из
+// handlers.UserAdminRoles: иначе любой вошедший может назначить себя администратором.
+func registerUserAdminRoutes(r chi.Router, h *handlers.UserAdminHandler) {
+	r.Group(func(r chi.Router) {
+		r.Use(middleware.RequireRoles(handlers.UserAdminRoles))
+
+		r.Get("/api/v1/admin/tenders-for-access", h.ListTendersForUserAccess)
+		r.Get("/api/v1/admin/access-users", h.ListAccessUsers)
+		r.Post("/api/v1/admin/tender-extensions", h.SetTenderExtension)
+		r.Get("/api/v1/admin/users/pending", h.ListPending)
+		r.Get("/api/v1/admin/users", h.ListAll)
+		r.Get("/api/v1/admin/users/count-by-role", h.CountByRole)
+		r.Post("/api/v1/admin/users/{id}/approve", h.Approve)
+		r.Delete("/api/v1/admin/users/{id}", h.Delete)
+		r.Patch("/api/v1/admin/users/{id}/access", h.SetAccess)
+		r.Patch("/api/v1/admin/users/{id}", h.UpdateProfile)
+		r.Patch("/api/v1/admin/users/by-role/{code}/allowed-pages", h.SyncPagesByRole)
+
+		r.Get("/api/v1/admin/roles", h.ListRoles)
+		r.Get("/api/v1/admin/roles/by-code", h.FindRoleByCode)
+		r.Get("/api/v1/admin/roles/by-name", h.FindRoleByName)
+		r.Post("/api/v1/admin/roles", h.CreateRole)
+		r.Patch("/api/v1/admin/roles/{code}/allowed-pages", h.UpdateRolePages)
+		r.Delete("/api/v1/admin/roles/{code}", h.DeleteRole)
+	})
 }
 
 // ---------------------------------------------------------------------------
