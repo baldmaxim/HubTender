@@ -116,9 +116,36 @@
   min-width: 0;
 }
 
-.kpSelect {
+.kpSelect,
+.costSelect {
   width: 100%;
   text-align: left;
+}
+
+/* Затрата в покое: кнопка без вида кнопки. */
+.costButton {
+  display: block;
+  width: 100%;
+  min-height: 24px;
+  padding: 0 4px;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  background: none;
+  border: 0;
+  border-radius: var(--tb-radius);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.costButton:hover {
+  background: var(--tb-fill);
+}
+
+.costButton:focus-visible {
+  outline: 2px solid var(--tb-accent);
+  outline-offset: 1px;
 }
 
 .kpFolder {
@@ -443,7 +470,8 @@
 
   /* Поля внутри таблицы (планшет): одинаковая высота строк. */
   .cellEdit :global(.ant-input-affix-wrapper),
-  .page :global(.ant-table .ant-input-number) {
+  .page :global(.ant-table .ant-input-number),
+  .costButton {
     min-height: 32px;
   }
 

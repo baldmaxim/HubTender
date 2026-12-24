@@ -480,10 +480,12 @@ func TestTenderBsmIntegration_AuxHidden(t *testing.T) {
 	svc := NewTenderBsmService(repository.NewTenderBsmRepo(f.pool))
 
 	// «Старая» вспомогательная строка той же затраты и ручная.
+	// Ключ настоящего формата: иначе строку отсёк бы отбор по затрате, а не по типу.
+	auxKey := f.mat["m1"] + "|" + f.dccID + "|шт|1000"
 	f.exec(`INSERT INTO public.tender_bsm_items
 	          (tender_id, seed_key, material_name_id, detail_cost_category_id, material_type, name, unit_code, quantity, price_per_unit, usage_count)
-	        VALUES ($1::uuid, 'legacy-aux', $2::uuid, $3::uuid, 'вспомогат.', 'Старая вспомогательная', 'шт', 3, 10, 1)`,
-		f.tenderID, f.mat["m1"], f.dccID)
+	        VALUES ($1::uuid, $4, $2::uuid, $3::uuid, 'вспомогат.', 'Старая вспомогательная', 'шт', 3, 10, 1)`,
+		f.tenderID, f.mat["m1"], f.dccID, auxKey)
 	manual, err := svc.Create(ctx, f.tenderID, TenderBsmCreateInput{Name: "Ручная", UnitCode: "шт", PricePerUnit: 5})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
@@ -503,7 +505,7 @@ func TestTenderBsmIntegration_AuxHidden(t *testing.T) {
 	}
 	var q float64
 	if err := f.pool.QueryRow(ctx, `SELECT quantity::float8 FROM public.tender_bsm_items
-	                                WHERE tender_id = $1::uuid AND seed_key = 'legacy-aux'`, f.tenderID).Scan(&q); err != nil || q != 3 {
+	                                WHERE tender_id = $1::uuid AND seed_key = $2`, f.tenderID, auxKey).Scan(&q); err != nil || q != 3 {
 		t.Fatalf("старая вспомогательная строка не должна меняться: q=%v err=%v", q, err)
 	}
 	if n := f.countRows(); n != 2 {
@@ -729,5 +731,98 @@ func TestTenderBsmIntegration_RefreshSkipsDuplicates(t *testing.T) {
 	res, err = svc.Refresh(ctx, f.tenderID, bsmDetail(f.dcc2ID))
 	if err != nil || res.Added != 0 || res.Updated != 0 || res.Duplicates != 0 {
 		t.Fatalf("повтор: %+v, %v, want 0/0/0", res, err)
+	}
+}
+
+// Ручная смена затраты посеянной строки: «выпавшие» отбираются по исходной затрате
+// из seed_key, а не по колонке detail_cost_category_id.
+func TestTenderBsmIntegration_ChangeCost(t *testing.T) {
+	// A — f.dccID (категория catID), B — f.dcc3ID (категория cat3ID).
+	for _, byCategory := range []bool{false, true} {
+		name := "детализация"
+		if byCategory {
+			name = "категория"
+		}
+		t.Run(name, func(t *testing.T) {
+			f := newBsmFixture(t)
+			ctx := context.Background()
+			svc := NewTenderBsmService(repository.NewTenderBsmRepo(f.pool))
+			scopeA, scopeB := bsmDetail(f.dccID), bsmDetail(f.dcc3ID)
+			if byCategory {
+				scopeA, scopeB = bsmCat(f.catID), bsmCat(f.cat3ID)
+			}
+			setCost := func(itemID string, cost *string) (*repository.TenderBsmItem, error) {
+				return svc.Update(ctx, f.tenderID, itemID,
+					TenderBsmUpdateInput{DetailCostCategoryID: TenderBsmOptUUID{Set: true, Value: cost}})
+			}
+
+			boqID := f.addBoq("m1", true, 20000, 100, "RUB", "в цене", 0, "основн.", "")
+			res, err := svc.Refresh(ctx, f.tenderID, scopeA)
+			if err != nil || res.Added != 1 || len(res.Items) != 1 {
+				t.Fatalf("посев A: %+v, %v", res, err)
+			}
+			before := res.Items[0]
+			if before.CostCategoryName == nil || before.DetailCostCategoryName == nil {
+				t.Fatalf("затрата посеянной строки: %+v", before)
+			}
+
+			moved, err := setCost(before.ID, &f.dcc3ID)
+			if err != nil {
+				t.Fatalf("смена затраты: %v", err)
+			}
+			if moved.DetailCostCategoryID == nil || *moved.DetailCostCategoryID != f.dcc3ID ||
+				moved.CostCategoryName == nil || *moved.CostCategoryName == *before.CostCategoryName ||
+				moved.DetailCostCategoryName == nil || *moved.DetailCostCategoryName == *before.DetailCostCategoryName ||
+				moved.Location == nil || *moved.Location != "itest-loc3" || moved.IsManual {
+				t.Fatalf("после смены затраты: %+v", moved)
+			}
+
+			// Обновление B (в расчёте B этой строки нет) количество не обнуляет.
+			res, err = svc.Refresh(ctx, f.tenderID, scopeB)
+			if err != nil || res.Obsolete != 0 || res.Added != 0 || res.Updated != 0 {
+				t.Fatalf("Refresh B: %+v, %v", res, err)
+			}
+			if q := f.quantityOf(before.ID); q == nil || *q != 20000 {
+				t.Fatalf("Refresh B обнулил количество: %v", q)
+			}
+
+			// Обновление A освежает количество; затрата остаётся B, дубль не сеется.
+			f.exec(`UPDATE public.boq_items SET quantity = 30000 WHERE id = $1::uuid`, boqID)
+			res, err = svc.Refresh(ctx, f.tenderID, scopeA)
+			if err != nil || res.Updated != 1 || res.Added != 0 || res.Obsolete != 0 || f.countRows() != 1 {
+				t.Fatalf("Refresh A: %+v (в таблице %d), %v", res, f.countRows(), err)
+			}
+			got, ok := bsmFindByID(t, res.Items, before.ID)
+			if !ok || got.Quantity == nil || *got.Quantity != 30000 ||
+				got.DetailCostCategoryID == nil || *got.DetailCostCategoryID != f.dcc3ID {
+				t.Fatalf("после Refresh A: %+v", got)
+			}
+
+			// Материал удалён из расчёта: обновление A обнуляет количество, B — по-прежнему нет.
+			f.exec(`DELETE FROM public.boq_items WHERE id = $1::uuid`, boqID)
+			if res, err = svc.Refresh(ctx, f.tenderID, scopeB); err != nil || res.Obsolete != 0 {
+				t.Fatalf("Refresh B после удаления: %+v, %v", res, err)
+			}
+			res, err = svc.Refresh(ctx, f.tenderID, scopeA)
+			if err != nil || res.Obsolete != 1 || res.Added != 0 || res.Updated != 0 {
+				t.Fatalf("Refresh A после удаления: %+v, %v", res, err)
+			}
+			if q := f.quantityOf(before.ID); q == nil || *q != 0 {
+				t.Fatalf("количество выпавшей строки: %v", q)
+			}
+
+			// Снятие затраты через null.
+			cleared, err := setCost(before.ID, nil)
+			if err != nil || cleared.DetailCostCategoryID != nil || cleared.CostCategoryName != nil ||
+				cleared.DetailCostCategoryName != nil {
+				t.Fatalf("снятие затраты: %+v, %v", cleared, err)
+			}
+
+			// Несуществующая затрата.
+			noSuch := "99999999-9999-9999-9999-999999999999"
+			if _, err := setCost(before.ID, &noSuch); !errors.Is(err, repository.ErrTenderBsmCostNotFound) {
+				t.Fatalf("несуществующая затрата: %v", err)
+			}
+		})
 	}
 }

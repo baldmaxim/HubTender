@@ -9,7 +9,7 @@ import type {
 import type { ICostOption } from '../hooks/useTenderBsm';
 import { TenderBsmKpSelect } from './TenderBsmKpSelect';
 import type { ITenderKpOption } from '../hooks/useTenderKpOptions';
-import { priceFormatter, priceParser } from '../tenderBsmHelpers';
+import { priceFormatter, priceParser, withCurrentCostOption } from '../tenderBsmHelpers';
 import styles from '../TenderBsm.module.css';
 
 const { Text } = Typography;
@@ -61,11 +61,22 @@ export const TenderBsmItemModal: FC<ITenderBsmItemModalProps> = ({
   const initialValues = useMemo<IFormValues>(
     () =>
       item
-        ? { name: item.name, unit_code: item.unit_code, price_per_unit: item.price_per_unit, quote_link: item.quote_link ?? '', kp_file_id: item.kp_file_id }
+        ? {
+            name: item.name,
+            unit_code: item.unit_code,
+            price_per_unit: item.price_per_unit,
+            quote_link: item.quote_link ?? '',
+            kp_file_id: item.kp_file_id,
+            detail_cost_category_id: item.detail_cost_category_id ?? undefined,
+          }
         : { detail_cost_category_id: defaultCostId },
     [item, defaultCostId],
   );
   const unitOptions = useMemo(() => units.map((u) => ({ value: u })), [units]);
+  const costSelectOptions = useMemo(
+    () => (item ? withCurrentCostOption(costOptions, item) : costOptions),
+    [costOptions, item],
+  );
 
   const handleOk = async () => {
     let values: IFormValues;
@@ -88,6 +99,8 @@ export const TenderBsmItemModal: FC<ITenderBsmItemModalProps> = ({
         if (link !== (item.quote_link ?? '').trim()) patch.quote_link = link;
         const kpFileId = values.kp_file_id ?? null;
         if (kpFileId !== item.kp_file_id) patch.kp_file_id = kpFileId;
+        const costId = values.detail_cost_category_id ?? null;
+        if (costId !== item.detail_cost_category_id) patch.detail_cost_category_id = costId;
         if (Object.keys(patch).length === 0) {
           onCancel();
           return;
@@ -195,15 +208,13 @@ export const TenderBsmItemModal: FC<ITenderBsmItemModalProps> = ({
             <TenderBsmKpSelect fallbackName={item.kp_file_name} options={kpOptions} loading={kpLoading} />
           </Form.Item>
         )}
-        {!isEdit && (
-          <Form.Item
-            name="detail_cost_category_id"
-            label="Затрата"
-            extra={<Text type="secondary">Определяет раздел в выгрузке Excel; без затраты строка попадёт в «Прочие материалы»</Text>}
-          >
-            <Select showSearch allowClear options={costOptions} optionFilterProp="label" placeholder="Без затраты" />
-          </Form.Item>
-        )}
+        <Form.Item
+          name="detail_cost_category_id"
+          label="Затрата"
+          extra={<Text type="secondary">Определяет раздел в выгрузке Excel; без затраты строка попадёт в «Прочие материалы»</Text>}
+        >
+          <Select showSearch allowClear options={costSelectOptions} optionFilterProp="label" placeholder="Без затраты" />
+        </Form.Item>
       </Form>
     </Modal>
   );

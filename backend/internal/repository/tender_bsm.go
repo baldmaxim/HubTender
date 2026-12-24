@@ -204,6 +204,10 @@ type TenderBsmUpdate struct {
 	// SetKPFileID — привязка к файлу КП передана; KPFileID nil при этом снимает привязку.
 	SetKPFileID bool
 	KPFileID    *string
+	// SetDetailCostCategoryID — затрата передана; DetailCostCategoryID nil при этом снимает её.
+	// seed_key не меняется: по нему строка продолжает освежаться из расчёта.
+	SetDetailCostCategoryID bool
+	DetailCostCategoryID    *string
 }
 
 // TenderBsmRepo — чтение/запись tender_bsm_items.
@@ -278,6 +282,8 @@ func (r *TenderBsmRepo) List(ctx context.Context, tenderID string) ([]TenderBsmI
 // единицу, цену и ссылку НЕ трогает); удалённые не трогаются и не воскрешаются.
 // Выпавшими считаются живые посеянные строки ЭТОЙ ЖЕ затраты, ключей которых нет
 // среди ВСЕХ групп области (в том числе ниже порога): им обнуляется количество.
+// Затрата строки здесь — ИСХОДНАЯ, из seed_key (вторая часть ключа), а не колонка
+// detail_cost_category_id: пользователь мог перенести посеянную строку в другую.
 // Строки других затрат и ранее посеянные вспомогательные в счётчики не входят.
 // Новые группы дополнительно проходят plan: дубли (то же наименование и цена, что
 // у живой строки тендера или другой новой группы) не вставляются.
@@ -329,9 +335,9 @@ func (r *TenderBsmRepo) Refresh(ctx context.Context, tenderID string, scope Tend
 		   AND material_type IS DISTINCT FROM 'вспомогат.'
 		   AND NOT (seed_key = ANY(COALESCE($2::text[], '{}'::text[])))
 		   AND (quantity IS DISTINCT FROM 0 OR usage_count <> 0)
-		   AND (($3::uuid IS NOT NULL AND detail_cost_category_id = $3::uuid)
-		     OR ($3::uuid IS NULL AND detail_cost_category_id IN
-		           (SELECT id FROM public.detail_cost_categories WHERE cost_category_id = $4::uuid)))`,
+		   AND (($3::uuid IS NOT NULL AND split_part(seed_key, '|', 2) = $3::uuid::text)
+		     OR ($3::uuid IS NULL AND split_part(seed_key, '|', 2) IN
+		           (SELECT id::text FROM public.detail_cost_categories WHERE cost_category_id = $4::uuid)))`,
 		tenderID, keys, scope.DetailCostCategoryID, scope.CostCategoryID)
 	if err != nil {
 		return nil, fmt.Errorf("tenderBsmRepo.Refresh: obsolete: %w", err)
@@ -548,6 +554,9 @@ func (r *TenderBsmRepo) Update(ctx context.Context, tenderID, itemID string, in 
 		}
 		add("kp_file_id = $%d::uuid", in.KPFileID)
 	}
+	if in.SetDetailCostCategoryID {
+		add("detail_cost_category_id = $%d::uuid", in.DetailCostCategoryID)
+	}
 
 	var id string
 	err = tx.QueryRow(ctx,
@@ -559,8 +568,13 @@ func (r *TenderBsmRepo) Update(ctx context.Context, tenderID, itemID string, in 
 			return nil, ErrTenderBsmItemNotFound
 		}
 		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "23503" && pgErr.ConstraintName == bsmFKKPFile {
-			return nil, ErrTenderBsmKPFileNotInTender // файл удалён между проверкой и записью
+		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+			switch pgErr.ConstraintName {
+			case bsmFKKPFile:
+				return nil, ErrTenderBsmKPFileNotInTender // файл удалён между проверкой и записью
+			case bsmFKCost:
+				return nil, ErrTenderBsmCostNotFound
+			}
 		}
 		return nil, fmt.Errorf("tenderBsmRepo.Update: %w", err)
 	}

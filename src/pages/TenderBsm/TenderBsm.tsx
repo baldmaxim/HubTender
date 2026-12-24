@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useMemo, useState } from 'react';
+import { useCallback, useDeferredValue, useLayoutEffect, useMemo, useState } from 'react';
 import type { CSSProperties, FC } from 'react';
 import { Button, Card, Empty, Select, Table, Typography, message, theme } from 'antd';
 import { ReloadOutlined, UploadOutlined } from '@ant-design/icons';
@@ -124,6 +124,13 @@ const TenderBsm: FC = () => {
       .map(({ value, label }) => ({ value, label }));
   }, [items, categoryFilter]);
 
+  // Строк с выбранной категорией/затратой не осталось (сменили затрату, удалили) — фильтр сбрасываем.
+  // useLayoutEffect — чтобы поле фильтра не успело показать UUID.
+  useLayoutEffect(() => {
+    if (categoryFilter && !categoryOptions.some((o) => o.value === categoryFilter)) setCategoryFilter(null);
+    if (expenseFilter && !expenseOptions.some((o) => o.value === expenseFilter)) setExpenseFilter(null);
+  }, [categoryFilter, expenseFilter, categoryOptions, expenseOptions, setCategoryFilter, setExpenseFilter]);
+
   // Смена категории сбрасывает затрату, если она не из новой категории.
   const handleCategoryChange = useCallback(
     (value: string | null) => {
@@ -167,8 +174,8 @@ const TenderBsm: FC = () => {
 
   const handleDeleteOne = useCallback((id: string) => deleteItems([id]), [deleteItems]);
   const columns = useMemo(
-    () => buildTenderBsmColumns({ onUpdate: updateItem, onDelete: handleDeleteOne, kpOptions, kpLoading }),
-    [updateItem, handleDeleteOne, kpOptions, kpLoading],
+    () => buildTenderBsmColumns({ onUpdate: updateItem, onDelete: handleDeleteOne, costOptions, kpOptions, kpLoading }),
+    [updateItem, handleDeleteOne, costOptions, kpOptions, kpLoading],
   );
 
   const openCreate = () => setModal({ open: true, item: null });

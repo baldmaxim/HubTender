@@ -53,6 +53,8 @@ export interface ITenderBsmUpdatePayload {
   quote_link?: string;
   /** Файл КП портала; null снимает привязку, отсутствие — не менять. */
   kp_file_id?: string | null;
+  /** Затрата (детализация); null снимает, отсутствие — не менять. */
+  detail_cost_category_id?: string | null;
 }
 
 export interface ITenderBsmRefreshResult {

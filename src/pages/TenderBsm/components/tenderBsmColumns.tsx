@@ -6,8 +6,9 @@ import { formatRu, formatRu2 } from '../../../utils/format/currency';
 import { getItemCostLabel, getItemSum } from '../tenderBsmHelpers';
 import { TenderBsmNameCell, TenderBsmPriceCell, TenderBsmTextCell } from './TenderBsmEditableCells';
 import { TenderBsmKpCell } from './TenderBsmKpSelect';
+import { TenderBsmCostCell } from './TenderBsmCostCell';
+import type { ICostOption } from '../hooks/useTenderBsm';
 import type { ITenderKpOption } from '../hooks/useTenderKpOptions';
-import styles from '../TenderBsm.module.css';
 
 /** Ширина колонки с чекбоксами выбора (rowSelection.columnWidth). */
 export const TENDER_BSM_SELECTION_WIDTH = 40;
@@ -21,6 +22,7 @@ export const TENDER_BSM_TABLE_WIDTH = 1961 + TENDER_BSM_SELECTION_WIDTH;
 interface IBuildColumnsParams {
   onUpdate: (id: string, patch: ITenderBsmUpdatePayload) => Promise<boolean>;
   onDelete: (id: string) => Promise<boolean>;
+  costOptions: ICostOption[];
   kpOptions: ITenderKpOption[];
   kpLoading: boolean;
 }
@@ -31,6 +33,7 @@ const center = { textAlign: 'center' as const };
 export const buildTenderBsmColumns = ({
   onUpdate,
   onDelete,
+  costOptions,
   kpOptions,
   kpLoading,
 }: IBuildColumnsParams): ColumnsType<ITenderBsmItem> => [
@@ -39,7 +42,9 @@ export const buildTenderBsmColumns = ({
     key: 'cost',
     width: 240,
     align: 'center',
-    render: (_: unknown, record) => <span className={styles.wrapText}>{getItemCostLabel(record)}</span>,
+    render: (_: unknown, record) => (
+      <TenderBsmCostCell key={record.id} record={record} costOptions={costOptions} onUpdate={onUpdate} />
+    ),
     sorter: (a, b) => getItemCostLabel(a).localeCompare(getItemCostLabel(b), 'ru'),
   },
   {

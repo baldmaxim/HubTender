@@ -19,7 +19,7 @@ import type {
   ITenderBsmUpdatePayload,
 } from '../../../lib/api/tenderBsm';
 import type { Tender, TenderOption } from '../../Bsm/types';
-import { compareBsmItems } from '../tenderBsmHelpers';
+import { insertBsmItem } from '../tenderBsmHelpers';
 
 export interface ICostOption {
   value: string;
@@ -255,7 +255,14 @@ export const useTenderBsm = () => {
       try {
         const updated = await updateTenderBsmItem(tenderId, id, patch);
         if (tenderIdRef.current === tenderId) {
-          setItems((prev) => prev.map((item) => (item.id === id ? updated : item)));
+          // Ответ сервера заменяет строку целиком; при смене затраты она переезжает на новое место.
+          setItems((prev) => {
+            const previous = prev.find((item) => item.id === id);
+            if (previous && previous.detail_cost_category_id !== updated.detail_cost_category_id) {
+              return insertBsmItem(prev.filter((item) => item.id !== id), updated);
+            }
+            return prev.map((item) => (item.id === id ? updated : item));
+          });
         }
         return true;
       } catch (error) {
@@ -272,11 +279,7 @@ export const useTenderBsm = () => {
     try {
       const created = await createTenderBsmItem(tenderId, payload);
       if (tenderIdRef.current === tenderId) {
-        setItems((prev) => {
-          const index = prev.findIndex((item) => compareBsmItems(created, item) < 0);
-          if (index === -1) return [...prev, created];
-          return [...prev.slice(0, index), created, ...prev.slice(index)];
-        });
+        setItems((prev) => insertBsmItem(prev, created));
       }
       return true;
     } catch (error) {

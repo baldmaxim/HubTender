@@ -1,4 +1,5 @@
 import type { ITenderBsmItem } from '../../lib/api/tenderBsm';
+import type { ICostOption } from './hooks/useTenderBsm';
 
 /** Значение фильтра затраты для строк без затраты. */
 export const EXPENSE_NONE = '__none__';
@@ -14,6 +15,16 @@ export const getItemCostLabel = (
   [withCategory ? item.cost_category_name : null, item.detail_cost_category_name, item.location]
     .filter(Boolean)
     .join(' / ') || '—';
+
+/** Список затрат с подписью текущей затраты строки, даже если справочник ещё не загружен (иначе виден UUID). */
+export const withCurrentCostOption = (
+  options: ICostOption[],
+  item: Pick<ITenderBsmItem, 'detail_cost_category_id' | 'cost_category_name' | 'detail_cost_category_name' | 'location'>,
+): ICostOption[] => {
+  const id = item.detail_cost_category_id;
+  if (!id || options.some((option) => option.value === id)) return options;
+  return [...options, { value: id, label: getItemCostLabel(item) }];
+};
 
 /** Сумма строки, ₽ (округлена); null, если количества нет (ручная строка). */
 export const getItemSum = (item: Pick<ITenderBsmItem, 'quantity' | 'price_per_unit'>): number | null =>
@@ -49,4 +60,11 @@ export const compareBsmItems = (a: ITenderBsmItem, b: ITenderBsmItem): number =>
     if (diff !== 0) return diff;
   }
   return 0;
+};
+
+/** Вставляет строку в отсортированный список на место по порядку сервера. */
+export const insertBsmItem = (items: ITenderBsmItem[], added: ITenderBsmItem): ITenderBsmItem[] => {
+  const index = items.findIndex((item) => compareBsmItems(added, item) < 0);
+  if (index === -1) return [...items, added];
+  return [...items.slice(0, index), added, ...items.slice(index)];
 };

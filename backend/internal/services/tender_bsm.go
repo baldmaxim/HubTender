@@ -301,12 +301,16 @@ func (o *TenderBsmOptUUID) UnmarshalJSON(b []byte) error {
 
 // TenderBsmUpdateInput — тело PATCH …/bsm/items/{itemId}; nil — поле не передано.
 // KPFileID: нет поля — не трогать, null — снять привязку, UUID — привязать файл КП.
+// DetailCostCategoryID: нет поля — не трогать, null или пустая строка — снять затрату,
+// UUID — установить.
 type TenderBsmUpdateInput struct {
 	Name         *string          `json:"name"`
 	UnitCode     *string          `json:"unit_code"`
 	PricePerUnit *float64         `json:"price_per_unit"`
 	QuoteLink    *string          `json:"quote_link"`
 	KPFileID     TenderBsmOptUUID `json:"kp_file_id"`
+
+	DetailCostCategoryID TenderBsmOptUUID `json:"detail_cost_category_id"`
 }
 
 // ValidateTenderBsmCreate проверяет и нормализует ручную строку.
@@ -334,7 +338,8 @@ func ValidateTenderBsmCreate(in TenderBsmCreateInput) (repository.TenderBsmCreat
 // ValidateTenderBsmUpdate проверяет частичную правку: хотя бы одно поле.
 func ValidateTenderBsmUpdate(in TenderBsmUpdateInput) (repository.TenderBsmUpdate, error) {
 	var out repository.TenderBsmUpdate
-	if in.Name == nil && in.UnitCode == nil && in.PricePerUnit == nil && in.QuoteLink == nil && !in.KPFileID.Set {
+	if in.Name == nil && in.UnitCode == nil && in.PricePerUnit == nil && in.QuoteLink == nil && !in.KPFileID.Set &&
+		!in.DetailCostCategoryID.Set {
 		return out, bsmInvalid("Не передано ни одного поля для изменения")
 	}
 	if in.Name != nil {
@@ -373,6 +378,16 @@ func ValidateTenderBsmUpdate(in TenderBsmUpdateInput) (repository.TenderBsmUpdat
 				return out, bsmInvalid("Некорректный идентификатор файла КП")
 			}
 			out.KPFileID = &id
+		}
+	}
+	if in.DetailCostCategoryID.Set {
+		out.SetDetailCostCategoryID = true
+		if in.DetailCostCategoryID.Value != nil {
+			v, err := NormalizeTenderBsmCostID(*in.DetailCostCategoryID.Value)
+			if err != nil {
+				return out, err
+			}
+			out.DetailCostCategoryID = v
 		}
 	}
 	return out, nil

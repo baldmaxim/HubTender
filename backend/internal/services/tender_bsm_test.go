@@ -483,3 +483,48 @@ func TestTenderBsmValidate_UpdateKPFileID(t *testing.T) {
 		}
 	}
 }
+
+func TestTenderBsmValidate_UpdateDetailCostCategoryID(t *testing.T) {
+	cases := []struct {
+		name    string
+		body    string
+		wantErr bool // ошибка проверки (400)
+		set     bool
+		value   string // "" — NULL
+	}{
+		{"нет поля, других полей нет", `{}`, true, false, ""},
+		{"нет поля, есть имя — затрату не трогаем", `{"name":"a"}`, false, false, ""},
+		{"только null снимает затрату", `{"detail_cost_category_id":null}`, false, true, ""},
+		{"пустая строка снимает затрату", `{"detail_cost_category_id":""}`, false, true, ""},
+		{"только uuid", `{"detail_cost_category_id":"` + bsmDcc1 + `"}`, false, true, bsmDcc1},
+		{"uuid с пробелами", `{"detail_cost_category_id":" ` + bsmDcc1 + ` "}`, false, true, bsmDcc1},
+		{"мусор", `{"detail_cost_category_id":"zzz"}`, true, false, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var in TenderBsmUpdateInput
+			if err := json.Unmarshal([]byte(c.body), &in); err != nil {
+				t.Fatalf("разбор JSON: %v", err)
+			}
+			u, err := ValidateTenderBsmUpdate(in)
+			if c.wantErr {
+				if !bsmIsValidationErr(err) {
+					t.Fatalf("ожидалась ошибка проверки, got %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if u.SetDetailCostCategoryID != c.set {
+				t.Fatalf("SetDetailCostCategoryID = %v, want %v", u.SetDetailCostCategoryID, c.set)
+			}
+			switch {
+			case c.value == "" && u.DetailCostCategoryID != nil:
+				t.Fatalf("DetailCostCategoryID = %q, want NULL", *u.DetailCostCategoryID)
+			case c.value != "" && (u.DetailCostCategoryID == nil || *u.DetailCostCategoryID != c.value):
+				t.Fatalf("DetailCostCategoryID = %v, want %q", u.DetailCostCategoryID, c.value)
+			}
+		})
+	}
+}
