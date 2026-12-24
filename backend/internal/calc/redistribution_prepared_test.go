@@ -43,6 +43,7 @@ type plExpectedRow struct {
 	WorkAfterAdjustments *float64 `json:"work_after_adjustments"`
 	WorkRounded          *float64 `json:"work_rounded"`
 	Insurance            *float64 `json:"insurance"`
+	Zos                  *float64 `json:"zos"`
 	FinalWork            *float64 `json:"final_work"`
 	MaterialRounded      *float64 `json:"material_rounded"`
 	FinalTotal           *float64 `json:"final_total"`
@@ -56,6 +57,7 @@ type plCase struct {
 	PositionAdjustments []PositionAdjustmentRuleInput `json:"position_adjustments"`
 	Insurance           *InsuranceInput               `json:"-"`
 	InsuranceRaw        *insuranceJSON                `json:"insurance"`
+	Zos                 float64                       `json:"zos_total"`
 	ExpectError         string                        `json:"expect_error"`
 	Expected            *struct {
 		RowOrder []string                 `json:"row_order"`
@@ -94,7 +96,7 @@ func loadPipelineCases(t *testing.T) []plCase {
 }
 
 func (c plCase) toInput() PreparedRedistributionInput {
-	in := PreparedRedistributionInput{PositionAdjustments: c.PositionAdjustments}
+	in := PreparedRedistributionInput{PositionAdjustments: c.PositionAdjustments, ZosTotal: c.Zos}
 	for _, p := range c.Positions {
 		in.Positions = append(in.Positions, PreparedPositionInput{
 			ID: p.ID, PositionNumber: p.Number, WorkName: "w-" + p.ID, PositionName: "n-" + p.ID,
@@ -135,9 +137,9 @@ func TestPreparedRedistributionGolden(t *testing.T) {
 
 			if tc.ExpectError != "" {
 				switch tc.ExpectError {
-				case InsuranceZeroBaseReason:
+				case InsuranceZeroBaseReason, ZosZeroBaseReason:
 					var insErr *InvalidInsuranceAllocationError
-					if !errors.As(err, &insErr) || insErr.Reason != InsuranceZeroBaseReason {
+					if !errors.As(err, &insErr) || insErr.Reason != tc.ExpectError {
 						t.Fatalf("want InvalidInsuranceAllocationError(%s), got %v", tc.ExpectError, err)
 					}
 				default:
@@ -191,6 +193,7 @@ func TestPreparedRedistributionGolden(t *testing.T) {
 				check("work_after_adjustments", want.WorkAfterAdjustments, got.WorkCostAfterAdjustment)
 				check("work_rounded", want.WorkRounded, got.WorkCostRounded)
 				check("insurance", want.Insurance, got.InsuranceAmount)
+				check("zos", want.Zos, got.ZosAmount)
 				check("final_work", want.FinalWork, got.FinalWorkCost)
 				check("material_rounded", want.MaterialRounded, got.RoundedMaterialCost)
 				check("final_total", want.FinalTotal, got.FinalPositionTotal)
@@ -206,6 +209,8 @@ func TestPreparedRedistributionGolden(t *testing.T) {
 				"rounding_adjustment_total":    out.Summary.RoundingAdjustmentTotal,
 				"insurance_total":              out.Summary.InsuranceTotal,
 				"insurance_allocated":          out.Summary.InsuranceAllocated,
+				"zos_total":                    out.Summary.ZosTotal,
+				"zos_allocated":                out.Summary.ZosAllocated,
 				"final_work_total":             out.Summary.FinalWorkTotal,
 				"final_total":                  out.Summary.FinalTotal,
 			}

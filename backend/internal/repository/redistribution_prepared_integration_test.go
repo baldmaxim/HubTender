@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"testing"
 
 	"github.com/su10/hubtender/backend/internal/calc"
@@ -235,6 +236,75 @@ func TestPreparedRedistribution_DistributeToRowsOffSkipsInsurance(t *testing.T) 
 			t.Fatalf("row %s final=%v != rounded=%v (страховая надбавка при выключенном флаге)",
 				row.PositionID, row.FinalWorkCost, row.WorkCostRounded)
 		}
+	}
+}
+
+// ─── ЗОС: флаги страхования и ЗОС независимы ─────────────────────────────────
+
+func TestPreparedRedistribution_InsuranceAndZosFlags(t *testing.T) {
+	pool := newTestPool(t)
+	ctx := context.Background()
+	cases := []struct {
+		tag                string
+		insRows, zosRows   bool
+		wantIns, wantZos   float64
+		wantIns1, wantZos1 float64 // доли p1: база 900 из 1500
+	}{
+		{"zos-on-on", true, true, 50, 30, 30, 18},
+		{"zos-on-off", true, false, 50, 0, 30, 0},
+		{"zos-off-on", false, true, 0, 30, 0, 18},
+		{"zos-off-off", false, false, 0, 0, 0, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.tag, func(t *testing.T) {
+			f := seedRedistributionFixture(t, pool, tc.tag, nil)
+			f.seedTwoItems(t, pool)
+			if _, err := pool.Exec(ctx, `
+				UPDATE public.tender_insurance
+				SET zos_amount = 30, distribute_to_rows = $2, zos_distribute_to_rows = $3
+				WHERE tender_id = $1::uuid`, f.tenderID, tc.insRows, tc.zosRows); err != nil {
+				t.Fatalf("set flags: %v", err)
+			}
+
+			repo := NewRedistributionRepo(pool)
+			out, err := repo.SaveAuthoritative(ctx, f.tenderID, f.tacticID, f.d1toD2Rules(), rbActor)
+			if err != nil {
+				t.Fatalf("save failed: %v", err)
+			}
+			p := out.Prepared
+			if p == nil {
+				t.Fatal("save must return the prepared projection")
+			}
+			s := p.Summary
+			if s.InsuranceTotal != tc.wantIns || s.ZosTotal != tc.wantZos || !s.IsZosFullyAllocated {
+				t.Fatalf("totals wrong: %+v", s)
+			}
+			if math.Abs(s.ZosAllocated-tc.wantZos) > 1e-9 ||
+				math.Abs(s.FinalWorkTotal-(1500+tc.wantIns+tc.wantZos)) > 1e-9 {
+				t.Fatalf("allocation wrong: %+v", s)
+			}
+			for _, r := range p.Rows {
+				if r.PositionID != f.pos1ID {
+					continue
+				}
+				if r.WorkCostRounded != 900 ||
+					math.Abs(r.InsuranceAmount-tc.wantIns1) > 1e-9 ||
+					math.Abs(r.ZosAmount-tc.wantZos1) > 1e-9 ||
+					math.Abs(r.FinalWorkCost-(900+tc.wantIns1+tc.wantZos1)) > 1e-9 {
+					t.Fatalf("p1 row wrong: %+v", r)
+				}
+			}
+
+			load, err := repo.LoadResults(ctx, f.tenderID, f.tacticID)
+			if err != nil || load.Prepared == nil {
+				t.Fatalf("load: %v", err)
+			}
+			saveJSON, _ := json.Marshal(p)
+			getJSON, _ := json.Marshal(load.Prepared)
+			if string(saveJSON) != string(getJSON) {
+				t.Fatalf("save/GET diverged:\nsave: %s\nget:  %s", saveJSON, getJSON)
+			}
+		})
 	}
 }
 

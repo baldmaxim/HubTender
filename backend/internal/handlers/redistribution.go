@@ -123,6 +123,10 @@ func classifyRedistributionSaveConflict(err error) (code, detail string, ok bool
 	}
 	var insAlloc *calc.InvalidInsuranceAllocationError
 	if errors.As(err, &insAlloc) {
+		if insAlloc.Reason == calc.ZosZeroBaseReason {
+			return "INSURANCE_ALLOCATION_INVALID",
+				"Сумму ЗОС невозможно распределить: база работ нулевая. Проверьте страницу «Страхование».", true
+		}
 		return "INSURANCE_ALLOCATION_INVALID",
 			"Страхование невозможно распределить: база работ нулевая. Проверьте страницу «Страхование».", true
 	}

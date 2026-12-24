@@ -40,6 +40,7 @@ func ValidatePreparedRedistribution(p *PreparedRedistribution) error {
 			{"rounding_adjustment", r.RoundingAdjustment},
 			{"work_cost_rounded", r.WorkCostRounded},
 			{"insurance_amount", r.InsuranceAmount},
+			{"zos_amount", r.ZosAmount},
 			{"final_work_cost", r.FinalWorkCost},
 			{"final_position_total", r.FinalPositionTotal},
 		} {
@@ -49,11 +50,15 @@ func ValidatePreparedRedistribution(p *PreparedRedistribution) error {
 			}
 		}
 		// Стоимости материалов/работ/итога могут быть отрицательными (отрицательная
-		// цена строки BOQ разрешена; конечность проверена выше). Страхование —
-		// только неотрицательное: отрицательные позиции его не получают.
+		// цена строки BOQ разрешена; конечность проверена выше). Страхование и ЗОС —
+		// только неотрицательные: отрицательные позиции их не получают.
 		if r.InsuranceAmount < -preparedMoneyTolerance {
 			return &InvalidPreparedRedistributionResultError{
 				Field: r.PositionID + ".insurance_amount", Actual: r.InsuranceAmount, Reason: "negative cost"}
+		}
+		if r.ZosAmount < -preparedMoneyTolerance {
+			return &InvalidPreparedRedistributionResultError{
+				Field: r.PositionID + ".zos_amount", Actual: r.ZosAmount, Reason: "negative cost"}
 		}
 
 		// §18.6-9 — per-row identities of the canonical order.
@@ -78,12 +83,12 @@ func ValidatePreparedRedistribution(p *PreparedRedistribution) error {
 				Actual:   r.WorkCostRounded,
 				Reason:   "rounded != after_position + rounding_adjustment"}
 		}
-		if !near(r.FinalWorkCost, r.WorkCostRounded+r.InsuranceAmount) {
+		if !near(r.FinalWorkCost, r.WorkCostRounded+r.InsuranceAmount+r.ZosAmount) {
 			return &InvalidPreparedRedistributionResultError{
 				Field:    r.PositionID + ".final_work_cost",
-				Expected: r.WorkCostRounded + r.InsuranceAmount,
+				Expected: r.WorkCostRounded + r.InsuranceAmount + r.ZosAmount,
 				Actual:   r.FinalWorkCost,
-				Reason:   "final != rounded + insurance"}
+				Reason:   "final != rounded + insurance + zos"}
 		}
 		if !near(r.FinalPositionTotal, r.RoundedMaterialCost+r.FinalWorkCost) {
 			return &InvalidPreparedRedistributionResultError{
@@ -104,6 +109,7 @@ func ValidatePreparedRedistribution(p *PreparedRedistribution) error {
 		sum.RoundingAdjustmentTotal += r.RoundingAdjustment
 		sum.WorkTotalRoundedPreInsur += r.WorkCostRounded
 		sum.InsuranceAllocated += r.InsuranceAmount
+		sum.ZosAllocated += r.ZosAmount
 		sum.FinalWorkTotal += r.FinalWorkCost
 	}
 
@@ -123,6 +129,7 @@ func ValidatePreparedRedistribution(p *PreparedRedistribution) error {
 		{"rounding_adjustment_total", p.Summary.RoundingAdjustmentTotal, sum.RoundingAdjustmentTotal},
 		{"work_total_rounded_pre_insurance", p.Summary.WorkTotalRoundedPreInsur, sum.WorkTotalRoundedPreInsur},
 		{"insurance_allocated", p.Summary.InsuranceAllocated, sum.InsuranceAllocated},
+		{"zos_allocated", p.Summary.ZosAllocated, sum.ZosAllocated},
 		{"final_work_total", p.Summary.FinalWorkTotal, sum.FinalWorkTotal},
 	} {
 		if !near(c.got, c.recomputed) {
@@ -144,6 +151,11 @@ func ValidatePreparedRedistribution(p *PreparedRedistribution) error {
 		return &InvalidPreparedRedistributionResultError{
 			Field: "summary.insurance_allocated", Expected: p.Summary.InsuranceTotal,
 			Actual: p.Summary.InsuranceAllocated, Reason: "insurance allocation lost money"}
+	}
+	if !near(p.Summary.ZosAllocated, p.Summary.ZosTotal) {
+		return &InvalidPreparedRedistributionResultError{
+			Field: "summary.zos_allocated", Expected: p.Summary.ZosTotal,
+			Actual: p.Summary.ZosAllocated, Reason: "zos allocation lost money"}
 	}
 
 	if p.RoundingPolicy != RoundingPolicyUnitPrice2dp {

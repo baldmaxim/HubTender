@@ -7,7 +7,7 @@
 //	→ smartRoundResults (2dp UNIT-PRICE rounding — the ACTUAL production
 //	  policy; the 5-RUB RoundTo5/CompensateError kernel belongs to a different
 //	  legacy Commerce flow and is NOT part of this pipeline)
-//	→ proportional insurance allocation over the ROUNDED works base
+//	→ proportional insurance and ZOS allocation over the ROUNDED works base
 //	→ totals.
 //
 // Pure: no DB, no env, no HTTP DTO, no map-iteration order dependence.
@@ -78,6 +78,9 @@ type PreparedRedistributionInput struct {
 	PositionAdjustments []PositionAdjustmentRuleInput
 	// Insurance — nil when the tender has no insurance row.
 	Insurance *InsuranceInput
+	// ZosTotal — сумма ЗОС к разнесению по строкам (0, если строки тендера нет
+	// или zos_distribute_to_rows выключен). Флаг страхования на неё не влияет.
+	ZosTotal float64
 }
 
 // ─── output ──────────────────────────────────────────────────────────────────
@@ -117,7 +120,8 @@ type PreparedPositionRow struct {
 	WorkCostRounded          float64 `json:"work_cost_rounded"`   // pre-insurance
 
 	InsuranceAmount    float64 `json:"insurance_amount"`
-	FinalWorkCost      float64 `json:"final_work_cost"` // rounded + insurance
+	ZosAmount          float64 `json:"zos_amount"`
+	FinalWorkCost      float64 `json:"final_work_cost"` // rounded + insurance + zos
 	FinalWorkUnitPrice float64 `json:"final_work_unit_price"`
 	FinalPositionTotal float64 `json:"final_position_total"` // rounded materials + final works
 }
@@ -136,10 +140,13 @@ type PreparedSummary struct {
 	WorkTotalRoundedPreInsur  float64 `json:"work_total_rounded_pre_insurance"`
 	InsuranceTotal            float64 `json:"insurance_total"`
 	InsuranceAllocated        float64 `json:"insurance_allocated"`
+	ZosTotal                  float64 `json:"zos_total"`
+	ZosAllocated              float64 `json:"zos_allocated"`
 	FinalWorkTotal            float64 `json:"final_work_total"`
 	FinalTotal                float64 `json:"final_total"` // materials + works
 	IsCategoryBalanced        bool    `json:"is_category_balanced"`
 	IsInsuranceFullyAllocated bool    `json:"is_insurance_fully_allocated"`
+	IsZosFullyAllocated       bool    `json:"is_zos_fully_allocated"`
 }
 
 // PreparedRedistribution is the full server-generated prepared projection.
@@ -213,8 +220,12 @@ func (e *RedistributionSnapshotSetMismatchError) Code() string {
 // the total cannot be allocated and must never be silently dropped.
 const InsuranceZeroBaseReason = "NON_ZERO_INSURANCE_WITH_ZERO_BASE"
 
-// InvalidInsuranceAllocationError — the insurance total cannot be (or was not)
-// fully allocated across positions; the projection is never "calculated".
+// ZosZeroBaseReason — то же для ЗОС: ненулевая сумма при нулевой базе работ.
+const ZosZeroBaseReason = "NON_ZERO_ZOS_WITH_ZERO_BASE"
+
+// InvalidInsuranceAllocationError — the insurance or ZOS total cannot be (or
+// was not) fully allocated across positions; the projection is never
+// "calculated". Which of the two failed is told by Reason.
 type InvalidInsuranceAllocationError struct {
 	ExpectedTotal  float64
 	AllocatedTotal float64
@@ -491,6 +502,13 @@ func BuildPreparedRedistribution(in PreparedRedistributionInput) (*PreparedRedis
 	if err != nil {
 		return nil, err
 	}
+	zosTotal := in.ZosTotal
+	if !isFinite(zosTotal) {
+		return nil, &InvalidInsuranceConfigurationError{Field: "zos_amount", Reason: "non-finite value"}
+	}
+	if zosTotal < 0 {
+		return nil, &InvalidInsuranceConfigurationError{Field: "zos_amount", Reason: "negative value"}
+	}
 
 	rows := make([]PreparedPositionRow, 0, len(bases))
 	for _, b := range bases {
@@ -554,11 +572,12 @@ func BuildPreparedRedistribution(in PreparedRedistributionInput) (*PreparedRedis
 		})
 	}
 
-	// Insurance: proportional to the ROUNDED works base (post-rounding).
+	// Insurance and ZOS: proportional to the ROUNDED works base (post-rounding),
+	// независимо друг от друга — друг на друга не начисляются.
 	// Stage 0.1.2.3b.1 policy: non-zero insurance with a zero eligible base is
 	// a BLOCKING typed error — the total can neither be allocated nor silently
 	// dropped from the final totals. (zero insurance + zero base stays valid.)
-	// Отрицательные позиции страхование не получают: база и доля — по max(0, работы).
+	// Отрицательные позиции долю не получают: база и доля — по max(0, работы).
 	roundedBase := 0.0
 	for _, r := range rows {
 		roundedBase += math.Max(0, r.WorkCostRounded)
@@ -570,22 +589,38 @@ func BuildPreparedRedistribution(in PreparedRedistributionInput) (*PreparedRedis
 			Reason:         InsuranceZeroBaseReason,
 		}
 	}
-	allocated := 0.0
+	if zosTotal > redistributionBalanceTolerance && roundedBase <= redistributionBalanceTolerance {
+		return nil, &InvalidInsuranceAllocationError{
+			ExpectedTotal:  zosTotal,
+			AllocatedTotal: 0,
+			Reason:         ZosZeroBaseReason,
+		}
+	}
+	allocated, zosAllocated := 0.0, 0.0
 	for i := range rows {
 		share := 0.0
 		if insuranceTotal > 0 && roundedBase > 0 {
 			share = insuranceTotal * (math.Max(0, rows[i].WorkCostRounded) / roundedBase)
 		}
+		zosShare := 0.0
+		if zosTotal > 0 && roundedBase > 0 {
+			zosShare = zosTotal * (math.Max(0, rows[i].WorkCostRounded) / roundedBase)
+		}
 		rows[i].InsuranceAmount = share
-		rows[i].FinalWorkCost = rows[i].WorkCostRounded + share
+		rows[i].ZosAmount = zosShare
+		rows[i].FinalWorkCost = rows[i].WorkCostRounded + share + zosShare
 		if rows[i].Quantity > 0 {
 			rows[i].FinalWorkUnitPrice = rows[i].FinalWorkCost / rows[i].Quantity
 		}
 		rows[i].FinalPositionTotal = rows[i].RoundedMaterialCost + rows[i].FinalWorkCost
 		allocated += share
+		zosAllocated += zosShare
 	}
 
-	summary := PreparedSummary{InsuranceTotal: insuranceTotal, InsuranceAllocated: allocated}
+	summary := PreparedSummary{
+		InsuranceTotal: insuranceTotal, InsuranceAllocated: allocated,
+		ZosTotal: zosTotal, ZosAllocated: zosAllocated,
+	}
 	for _, r := range rows {
 		summary.TotalMaterialCost += r.RoundedMaterialCost
 		summary.WorkTotalBeforeCategory += r.WorkCostBefore
@@ -602,6 +637,7 @@ func BuildPreparedRedistribution(in PreparedRedistributionInput) (*PreparedRedis
 	summary.FinalTotal = summary.TotalMaterialCost + summary.FinalWorkTotal
 	summary.IsCategoryBalanced = math.Abs(summary.TotalCategoryDeducted-summary.TotalCategoryAdded) < redistributionBalanceTolerance
 	summary.IsInsuranceFullyAllocated = math.Abs(allocated-insuranceTotal) < redistributionBalanceTolerance
+	summary.IsZosFullyAllocated = math.Abs(zosAllocated-zosTotal) < redistributionBalanceTolerance
 
 	out := &PreparedRedistribution{
 		Rows:                  rows,

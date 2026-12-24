@@ -46,22 +46,27 @@ func loadPreparedPositions(ctx context.Context, tx pgx.Tx, tenderID string) ([]c
 	return out, rows.Err()
 }
 
-// loadInsuranceInput loads the tender's insurance row (nil when absent).
+// loadInsuranceInput loads the tender's insurance row: параметры страхования и
+// сумму ЗОС к разнесению (nil и 0, когда строки нет).
 //
-// distribute_to_rows=false (флаг «Распределить во все строки», merge c11af3a/
-// c50fb65) гейтит ТОЛЬКО per-row разнос страхования в prepared-пайплайне —
-// возвращаем nil, как будто страховки нет. Слагаемое страхования в итоге ФП /
-// cached_grand_total идёт отдельным путём (tender_recalc.go) и от флага не
-// зависит.
-func loadInsuranceInput(ctx context.Context, tx pgx.Tx, tenderID string) (*calc.InsuranceInput, error) {
+// Флаги независимы и гейтят ТОЛЬКО per-row разнос в prepared-пайплайне:
+//   - distribute_to_rows=false (флаг «Распределить во все строки», merge
+//     c11af3a/c50fb65) — страхование nil, как будто страховки нет;
+//   - zos_distribute_to_rows=false — сумма ЗОС 0.
+//
+// Слагаемые страхования и ЗОС в итоге ФП / cached_grand_total идут отдельным
+// путём (tender_recalc.go) и от флагов не зависят.
+func loadInsuranceInput(ctx context.Context, tx pgx.Tx, tenderID string) (*calc.InsuranceInput, float64, error) {
 	var in calc.InsuranceInput
-	var distributeToRows bool
+	var zosAmount float64
+	var distributeToRows, zosDistributeToRows bool
 	err := tx.QueryRow(ctx, `
 		SELECT COALESCE(judicial_pct, 0), COALESCE(total_pct, 0),
 		       COALESCE(apt_price_m2, 0), COALESCE(apt_area, 0),
 		       COALESCE(parking_price_m2, 0), COALESCE(parking_area, 0),
 		       COALESCE(storage_price_m2, 0), COALESCE(storage_area, 0),
-		       COALESCE(distribute_to_rows, true)
+		       COALESCE(distribute_to_rows, true),
+		       COALESCE(zos_amount, 0), COALESCE(zos_distribute_to_rows, true)
 		FROM public.tender_insurance
 		WHERE tender_id = $1::uuid
 		LIMIT 1
@@ -69,17 +74,21 @@ func loadInsuranceInput(ctx context.Context, tx pgx.Tx, tenderID string) (*calc.
 		&in.AptPriceM2, &in.AptArea,
 		&in.ParkingPriceM2, &in.ParkingArea,
 		&in.StoragePriceM2, &in.StorageArea,
-		&distributeToRows)
+		&distributeToRows,
+		&zosAmount, &zosDistributeToRows)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, nil
+			return nil, 0, nil
 		}
-		return nil, fmt.Errorf("loadInsuranceInput: %w", err)
+		return nil, 0, fmt.Errorf("loadInsuranceInput: %w", err)
+	}
+	if !zosDistributeToRows {
+		zosAmount = 0
 	}
 	if !distributeToRows {
-		return nil, nil
+		return nil, zosAmount, nil
 	}
-	return &in, nil
+	return &in, zosAmount, nil
 }
 
 // buildPreparedTx assembles the pipeline input from server-side data already
@@ -96,7 +105,7 @@ func buildPreparedTx(
 	if err != nil {
 		return nil, err
 	}
-	insurance, err := loadInsuranceInput(ctx, tx, tenderID)
+	insurance, zosTotal, err := loadInsuranceInput(ctx, tx, tenderID)
 	if err != nil {
 		return nil, err
 	}
@@ -106,5 +115,6 @@ func buildPreparedTx(
 		CategoryResults:     categoryResults,
 		PositionAdjustments: adjustments,
 		Insurance:           insurance,
+		ZosTotal:            zosTotal,
 	})
 }

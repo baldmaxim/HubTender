@@ -96,6 +96,7 @@ for (const tc of fixture.cases) {
     categoryLevelRows,
     positionAdjustmentDeltas: deltas,
     insuranceTotal,
+    zosTotal: tc.zos_total ?? 0,
   });
 
   const rowById = new Map(prepared.rows.map((r) => [r.position_id, r]));
@@ -117,6 +118,7 @@ for (const tc of fixture.cases) {
       ['work_after_adjustments', want.work_after_adjustments, row.total_works_after],
       ['work_rounded', want.work_rounded, row.total_works_after_pre_insurance],
       ['insurance', want.insurance, row.insurance_share],
+      ['zos', want.zos, row.zos_share],
       ['final_work', want.final_work, row.total_works_after_with_insurance],
       ['material_rounded', want.material_rounded, row.rounded_total_materials],
     ];

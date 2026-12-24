@@ -547,6 +547,10 @@ func classifyPreparedFailure(err error) (reason, message string) {
 	}
 	var insAlloc *calc.InvalidInsuranceAllocationError
 	var insConf *calc.InvalidInsuranceConfigurationError
+	if errors.As(err, &insAlloc) && insAlloc.Reason == calc.ZosZeroBaseReason {
+		return RedistributionReasonInsuranceInvalid,
+			"Сумма ЗОС не может быть распределена для текущего состояния. Проверьте конфигурацию и выполните пересчёт."
+	}
 	if errors.As(err, &insAlloc) || errors.As(err, &insConf) {
 		return RedistributionReasonInsuranceInvalid,
 			"Страхование не может быть распределено для текущего состояния. Проверьте конфигурацию и выполните пересчёт."
