@@ -1,19 +1,22 @@
 import { FC, useCallback, useMemo, useState } from 'react';
 import { Alert, Button, Empty, Input, Skeleton } from 'antd';
-import { UploadOutlined } from '@ant-design/icons';
+import { CopyOutlined, UploadOutlined } from '@ant-design/icons';
 import type { ITenderKpFile } from '../../../../lib/api/tenderKp';
 import { useQaCssVars } from '../qa/hooks/useQaCssVars';
 import { useTenderKpFiles } from './hooks/useTenderKpFiles';
 import { useKpFileActions } from './hooks/useKpFileActions';
 import { useKpDropZone } from './hooks/useKpDropZone';
 import { useKpUploadQueue } from './hooks/useKpUploadQueue';
+import { useKpCopy } from './hooks/useKpCopy';
 import { KpGroups } from './KpGroups';
 import { KpPreviewModal } from './KpPreviewModal';
 import { KpShareModal } from './KpShareModal';
 import { KpUploadQueueList } from './KpUploadQueueList';
 import { KpUploadModal } from './KpUploadModal';
 import { filterKpFiles, folderLabel, formatTotalSize, pluralFiles } from './kpFormat';
+import { kpAllSectionsText } from './kpLinks';
 import styles from './kp.module.css';
+import linkStyles from './kpLinks.module.css';
 
 interface ITenderKpTabProps {
   /** Номер тендера из карточки; пусто — раздел недоступен. */
@@ -30,6 +33,8 @@ export const TenderKpTab: FC<ITenderKpTabProps> = ({ tenderNumber }) => {
   const actions = useKpFileActions(tenderNumber ?? '', kp.reload);
   const dropQueue = useKpUploadQueue();
   const canUpload = kp.data?.can_upload === true;
+  const { copyBlock } = useKpCopy();
+  const linksFailed = kp.linksError !== null && !kp.linksLoading;
 
   // Файлы, брошенные в окно: сразу в общую очередь загрузки (раздел — у каждого файла свой).
   const { add: addToQueue, reset: resetQueue, start: startQueue, running: dropRunning } = dropQueue;
@@ -98,17 +103,47 @@ export const TenderKpTab: FC<ITenderKpTabProps> = ({ tenderNumber }) => {
           </Button>
         ) : null}
       </div>
-      <div className={styles.counter}>
-        {visible.length} {pluralFiles(visible.length)} · {formatTotalSize(totalBytes)}
-        {query.trim() && visible.length !== files.length ? ` (всего ${files.length})` : ''}
+      <div className={linkStyles.counterRow}>
+        <div className={styles.counter}>
+          {visible.length} {pluralFiles(visible.length)} · {formatTotalSize(totalBytes)}
+          {query.trim() && visible.length !== files.length ? ` (всего ${files.length})` : ''}
+        </div>
+        {files.length > 0 ? (
+          <Button
+            className={styles.btn}
+            icon={<CopyOutlined />}
+            disabled={!visible.some((f) => kp.links.has(f.id))}
+            onClick={() => copyBlock(kpAllSectionsText(visible, kp.links))}
+          >
+            Скопировать все ссылки
+          </Button>
+        ) : null}
       </div>
+      {files.length > 0 ? (
+        <div className={linkStyles.hint}>Ссылки бессрочные: файл откроет любой, у кого есть ссылка</div>
+      ) : null}
+      {linksFailed ? (
+        <Alert
+          type="warning"
+          showIcon
+          message="Не удалось получить ссылки"
+          description={kp.linksError}
+          className={styles.alert}
+          action={
+            <Button className={styles.btn} onClick={() => void kp.reloadLinks()}>
+              Повторить
+            </Button>
+          }
+        />
+      ) : null}
       {kp.error ? <Alert type="error" showIcon message={kp.error} className={styles.alert} /> : null}
       {files.length === 0 ? (
         <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="КП пока нет" />
       ) : visible.length === 0 ? (
         <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Ничего не найдено" />
       ) : (
-        <KpGroups files={visible} busyId={actions.busyId} onOpen={(f) => void actions.open(f)}
+        <KpGroups files={visible} allFiles={files} links={kp.links} linksFailed={linksFailed}
+          busyId={actions.busyId} onOpen={(f) => void actions.open(f)}
           onDownload={(f) => void actions.download(f)}
           onShare={setShareFile}
           dropFolder={dropZone.dragging ? dropZone.hoverFolder : null}
@@ -124,16 +159,29 @@ export const TenderKpTab: FC<ITenderKpTabProps> = ({ tenderNumber }) => {
               </Button>
             ) : null}
           </div>
-          <KpUploadQueueList items={dropQueue.items} running={dropQueue.running} onRemove={dropQueue.remove} />
+          <KpUploadQueueList
+            items={dropQueue.items}
+            running={dropQueue.running}
+            onRemove={dropQueue.remove}
+            links={kp.links}
+            linksFailed={linksFailed}
+          />
         </div>
       ) : null}
       <KpPreviewModal tenderNumber={tenderNumber} file={actions.preview} onClose={actions.closePreview} />
-      <KpShareModal tenderNumber={tenderNumber} file={shareFile} onClose={() => setShareFile(null)} />
+      <KpShareModal
+        tenderNumber={tenderNumber}
+        file={shareFile}
+        onClose={() => setShareFile(null)}
+        onChanged={(revoked) => kp.reloadLinks(revoked ? shareFile?.id : undefined)}
+      />
       {kp.data?.can_upload ? (
         <KpUploadModal
           open={uploadOpen}
           tenderNumber={tenderNumber}
           folders={folders}
+          links={kp.links}
+          linksFailed={linksFailed}
           onClose={() => setUploadOpen(false)}
           onUploaded={() => void kp.reload()}
         />

@@ -36,6 +36,9 @@ export interface ICostCategoryOption {
 export interface ICostDetailOption {
   value: string;
   categoryId: string;
+  categoryName: string;
+  name: string;
+  location: string | null;
   label: string;
   fullLabel: string;
 }
@@ -113,11 +116,14 @@ export const useTenderBsm = () => {
         if (cancelled) return;
         const details = categories.map((cat) => {
           const categoryName = cat.cost_categories?.name ?? '';
-          const own = [cat.name, (cat as { location?: string | null }).location].filter(Boolean).join(' / ');
+          const location = (cat as { location?: string | null }).location ?? null;
+          const own = [cat.name, location].filter(Boolean).join(' / ');
           return {
             value: cat.id,
             categoryId: cat.cost_category_id,
             categoryName,
+            name: cat.name,
+            location,
             label: own,
             fullLabel: [categoryName, own].filter(Boolean).join(' / '),
           };
@@ -129,7 +135,7 @@ export const useTenderBsm = () => {
         });
         setCostRefs({
           categories: Array.from(uniqueCategories, ([value, label]) => ({ value, label })),
-          details: details.map(({ value, categoryId, label, fullLabel }) => ({ value, categoryId, label, fullLabel })),
+          details,
         });
         setUnits(
           unitRows
@@ -318,7 +324,8 @@ export const useTenderBsm = () => {
       setSelectedIds((prev) => prev.filter((id) => present.has(id)));
       message.success(
         `Добавлено ${result.added}, обновлено ${result.updated}, выпало из расчёта ${result.obsolete}` +
-          (result.duplicates > 0 ? `, пропущено дублей ${result.duplicates}` : ''),
+          (result.duplicates > 0 ? `, пропущено дублей ${result.duplicates}` : '') +
+          (result.links_filled && result.links_filled > 0 ? `, ссылок на КП подтянуто ${result.links_filled}` : ''),
       );
       return true;
     } catch (error) {

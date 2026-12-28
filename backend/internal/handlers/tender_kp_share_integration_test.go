@@ -14,20 +14,21 @@ import (
 )
 
 // Внешние ссылки на файлы КП через HTTP на локальной тестовой БД
-// (миграции 2026_12_tender_kp_files.sql и 2026_12_tender_kp_share_links.sql).
+// (миграции 2026_12_tender_kp_files.sql, 2026_12_tender_kp_share_links.sql, 2026_12_tender_kp_share_permanent.sql).
 // Без HUBTENDER_TEST_DATABASE_URL пропускается.
 
 const kpSharePrefix = "https://portal.test/k/"
 
 type kpShareCreatedJSON struct {
-	ID        string    `json:"id"`
-	URL       string    `json:"url"`
-	ExpiresAt time.Time `json:"expires_at"`
+	ID        string     `json:"id"`
+	URL       string     `json:"url"`
+	ExpiresAt *time.Time `json:"expires_at"`
 }
 
 type kpShareItemJSON struct {
 	ID            string     `json:"id"`
-	ExpiresAt     time.Time  `json:"expires_at"`
+	URL           *string    `json:"url"`
+	ExpiresAt     *time.Time `json:"expires_at"`
 	CreatedAt     time.Time  `json:"created_at"`
 	CreatedByName *string    `json:"created_by_name"`
 	RevokedAt     *time.Time `json:"revoked_at"`
@@ -100,7 +101,7 @@ func TestTenderKPShareLinks(t *testing.T) {
 	id := f.uploadID(f.alice, "Механика", "КП.pdf", "application/pdf", data)
 
 	// Некорректные запросы: срок, тело, права, чужой тендер.
-	for _, body := range []string{`{"ttl_days":3}`, `{"ttl_days":0}`, `{}`, ``, `{"ttl_days":7.5}`, `{"ttl_days":"7"}`, `{"ttl_days":7,"x":1}`} {
+	for _, body := range []string{`{"ttl_days":3}`, `{"ttl_days":-1}`, ``, `{"ttl_days":7.5}`, `{"ttl_days":"7"}`, `{"ttl_days":7,"x":1}`} {
 		rec := f.createShare(f.alice, id, body)
 		kpWant(t, rec, http.StatusBadRequest)
 		if c := kpCode(t, rec); c != "kp_bad_request" {
@@ -119,7 +120,10 @@ func TestTenderKPShareLinks(t *testing.T) {
 
 	// Создание: 201, url с токеном, срок ≈ 7 дней по часам БД.
 	link, token := f.mustShare(f.alice, id, "7")
-	if d := time.Until(link.ExpiresAt); d < 6*24*time.Hour+23*time.Hour || d > 7*24*time.Hour+time.Hour {
+	if link.ExpiresAt == nil {
+		t.Fatal("у ссылки со сроком нет expires_at")
+	}
+	if d := time.Until(*link.ExpiresAt); d < 6*24*time.Hour+23*time.Hour || d > 7*24*time.Hour+time.Hour {
 		t.Errorf("срок %v", d)
 	}
 	var stored int

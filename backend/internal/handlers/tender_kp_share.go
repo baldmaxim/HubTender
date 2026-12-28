@@ -18,7 +18,8 @@ import (
 )
 
 // Внешние ссылки на файлы КП (docs/TENDER_KP.md, «Внешние ссылки»):
-// управление — под авторизацией (/api/v1/tender-kp/{number}/files/{id}/share-links),
+// управление — под авторизацией (/api/v1/tender-kp/{number}/files/{id}/share-links;
+// постоянные ссылки всех файлов тендера — /api/v1/tender-kp/{number}/share-links),
 // открытие — публично (/api/v1/public/kp-share/{token}, без входа в портал).
 
 const (
@@ -40,7 +41,7 @@ func (h *TenderKPHandler) ShareCreate(w http.ResponseWriter, r *http.Request) {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, kpShareBodyLimit))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&req); err != nil {
-		kpFail(w, r, services.BadRequestError("Ожидается JSON {\"ttl_days\": 1|7|30}"), "")
+		kpFail(w, r, services.BadRequestError("Ожидается JSON {\"ttl_days\": 0|1|7|30|90}"), "")
 		return
 	}
 	out, err := h.svc.CreateShareLink(r.Context(), sess, chi.URLParam(r, "id"), req.TTLDays)
@@ -49,6 +50,21 @@ func (h *TenderKPHandler) ShareCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	kpJSON(w, r, http.StatusCreated, out)
+}
+
+// ShareEnsure handles POST /api/v1/tender-kp/{number}/share-links (без тела): постоянные
+// ссылки всех файлов тендера, недостающие создаются.
+func (h *TenderKPHandler) ShareEnsure(w http.ResponseWriter, r *http.Request) {
+	sess, ok := h.open(w, r)
+	if !ok {
+		return
+	}
+	out, err := h.svc.EnsureShareLinks(r.Context(), sess)
+	if err != nil {
+		kpFail(w, r, err, "failed to ensure KP share links")
+		return
+	}
+	kpJSON(w, r, http.StatusOK, out)
 }
 
 // ShareList handles GET /api/v1/tender-kp/{number}/files/{id}/share-links.

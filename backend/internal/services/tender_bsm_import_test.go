@@ -1,6 +1,7 @@
 package services
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -257,5 +258,204 @@ func TestTenderBsmPlanImport_FileDuplicates(t *testing.T) {
 	}
 	if p := plan.Updates[0].PricePerUnit; p == nil || *p != 11 {
 		t.Fatalf("побеждает первая строка: %+v", plan.Updates[0])
+	}
+}
+
+// ─── Затрата из файла ─────────────────────────────────────────────────────
+
+const (
+	bsmCostA = "aaaaaaaa-0000-0000-0000-000000000001"
+	bsmCostB = "bbbbbbbb-0000-0000-0000-000000000002"
+	bsmCostC = "cccccccc-0000-0000-0000-000000000003"
+)
+
+func bsmVisCost(id, cost string) repository.TenderBsmVisibleRow {
+	v := bsmVis(id, "Кабель", "м", 10, "")
+	if cost != "" {
+		v.DetailCostCategoryID = &cost
+	}
+	return v
+}
+
+func bsmFileCost(name string, price float64, costs ...string) repository.TenderBsmImportRow {
+	r := bsmFileRow(name, "м", price, "")
+	r.CostIDs = costs
+	return r
+}
+
+func bsmUpdByID(t *testing.T, plan repository.TenderBsmImportPlan, id string) repository.TenderBsmImportUpdate {
+	t.Helper()
+	for _, u := range plan.Updates {
+		if u.ID == id {
+			return u
+		}
+	}
+	t.Fatalf("нет правки строки %s: %+v", id, plan.Updates)
+	return repository.TenderBsmImportUpdate{}
+}
+
+func bsmWantCost(t *testing.T, got *string, want string) {
+	t.Helper()
+	if derefStr(got) != want || (want == "") != (got == nil) {
+		t.Fatalf("затрата = %q (nil=%v), want %q", derefStr(got), got == nil, want)
+	}
+}
+
+func bsmWantCounts(t *testing.T, plan repository.TenderBsmImportPlan, added, updated, unchanged, duplicates int) {
+	t.Helper()
+	if plan.Added != added || plan.Updated != updated || plan.Unchanged != unchanged || plan.Duplicates != duplicates ||
+		len(plan.Inserts) != added || len(plan.Updates) != updated {
+		t.Fatalf("счётчики +%d ~%d =%d дубли %d, want +%d ~%d =%d дубли %d (%+v)",
+			plan.Added, plan.Updated, plan.Unchanged, plan.Duplicates, added, updated, unchanged, duplicates, plan)
+	}
+}
+
+func TestTenderBsmPlanImportCost_RowWithoutCostGetsIt(t *testing.T) {
+	plan := PlanTenderBsmImport([]repository.TenderBsmVisibleRow{bsmVisCost("1", "")},
+		[]repository.TenderBsmImportRow{bsmFileCost("кабель", 10, bsmCostA)})
+	bsmWantCounts(t, plan, 0, 1, 0, 0)
+	bsmWantCost(t, plan.Updates[0].DetailCostCategoryID, bsmCostA)
+	if plan.Updates[0].PricePerUnit != nil || plan.Updates[0].UnitCode != nil {
+		t.Fatalf("лишние поля: %+v", plan.Updates[0])
+	}
+}
+
+func TestTenderBsmPlanImportCost_SameCostUnchanged(t *testing.T) {
+	plan := PlanTenderBsmImport([]repository.TenderBsmVisibleRow{bsmVisCost("1", bsmCostA)},
+		[]repository.TenderBsmImportRow{bsmFileCost("Кабель", 10, bsmCostA)})
+	bsmWantCounts(t, plan, 0, 0, 1, 0)
+}
+
+func TestTenderBsmPlanImportCost_TwoLocationsUpdateBoth(t *testing.T) {
+	plan := PlanTenderBsmImport(
+		[]repository.TenderBsmVisibleRow{bsmVisCost("1", bsmCostA), bsmVisCost("2", bsmCostB)},
+		[]repository.TenderBsmImportRow{bsmFileCost("Кабель", 11, bsmCostA, bsmCostB)})
+	bsmWantCounts(t, plan, 0, 2, 0, 0)
+	for _, u := range plan.Updates {
+		bsmWantCost(t, u.DetailCostCategoryID, "")
+		if u.PricePerUnit == nil || *u.PricePerUnit != 11 {
+			t.Fatalf("цена: %+v", u)
+		}
+	}
+}
+
+func TestTenderBsmPlanImportCost_OneRowTwoCosts(t *testing.T) {
+	for _, c := range []struct {
+		name, existing, wantFirstCost string
+	}{
+		{"строка БСМ с первой затратой", bsmCostA, ""},
+		{"строка БСМ без затраты", "", bsmCostA},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			plan := PlanTenderBsmImport([]repository.TenderBsmVisibleRow{bsmVisCost("1", c.existing)},
+				[]repository.TenderBsmImportRow{bsmFileCost("Кабель", 11, bsmCostA), bsmFileCost("Кабель", 12, bsmCostB)})
+			bsmWantCounts(t, plan, 1, 1, 0, 0)
+			u := bsmUpdByID(t, plan, "1")
+			bsmWantCost(t, u.DetailCostCategoryID, c.wantFirstCost)
+			if *u.PricePerUnit != 11 || plan.Inserts[0].CostIDs[0] != bsmCostB || plan.Inserts[0].PricePerUnit != 12 {
+				t.Fatalf("plan: %+v", plan)
+			}
+		})
+	}
+}
+
+func TestTenderBsmPlanImportCost_SingleRowMoves(t *testing.T) {
+	plan := PlanTenderBsmImport([]repository.TenderBsmVisibleRow{bsmVisCost("1", bsmCostC)},
+		[]repository.TenderBsmImportRow{bsmFileCost("Кабель", 10, bsmCostA)})
+	bsmWantCounts(t, plan, 0, 1, 0, 0)
+	bsmWantCost(t, plan.Updates[0].DetailCostCategoryID, bsmCostA)
+}
+
+func TestTenderBsmPlanImportCost_OtherCostsUntouched(t *testing.T) {
+	plan := PlanTenderBsmImport(
+		[]repository.TenderBsmVisibleRow{bsmVisCost("1", bsmCostB), bsmVisCost("2", bsmCostC)},
+		[]repository.TenderBsmImportRow{bsmFileCost("Кабель", 11, bsmCostA)})
+	bsmWantCounts(t, plan, 1, 0, 0, 0)
+	if plan.Inserts[0].CostIDs[0] != bsmCostA {
+		t.Fatalf("plan: %+v", plan)
+	}
+}
+
+func TestTenderBsmPlanImportCost_SameCostAndBareRow(t *testing.T) {
+	plan := PlanTenderBsmImport(
+		[]repository.TenderBsmVisibleRow{bsmVisCost("1", bsmCostA), bsmVisCost("2", ""), bsmVisCost("3", bsmCostB)},
+		[]repository.TenderBsmImportRow{bsmFileCost("Кабель", 11, bsmCostA)})
+	bsmWantCounts(t, plan, 0, 2, 0, 0)
+	bsmWantCost(t, bsmUpdByID(t, plan, "1").DetailCostCategoryID, "")
+	bsmWantCost(t, bsmUpdByID(t, plan, "2").DetailCostCategoryID, bsmCostA)
+}
+
+// Несколько строк файла: каждая без «своих» строк забирает по одной строке без затраты.
+func TestTenderBsmPlanImportCost_BareRowsOnePerFileRow(t *testing.T) {
+	plan := PlanTenderBsmImport(
+		[]repository.TenderBsmVisibleRow{bsmVisCost("1", ""), bsmVisCost("2", ""), bsmVisCost("3", "")},
+		[]repository.TenderBsmImportRow{bsmFileCost("Кабель", 11, bsmCostA), bsmFileCost("Кабель", 12, bsmCostB)})
+	bsmWantCounts(t, plan, 0, 2, 0, 0)
+	bsmWantCost(t, bsmUpdByID(t, plan, "1").DetailCostCategoryID, bsmCostA)
+	bsmWantCost(t, bsmUpdByID(t, plan, "2").DetailCostCategoryID, bsmCostB)
+}
+
+// Строка с одним id забирает свою затрату раньше строки с несколькими, хоть и стоит ниже;
+// вставки идут в порядке файла.
+func TestTenderBsmPlanImportCost_SingleIDFirstAndInsertOrder(t *testing.T) {
+	plan := PlanTenderBsmImport(
+		[]repository.TenderBsmVisibleRow{bsmVisCost("1", bsmCostA)},
+		[]repository.TenderBsmImportRow{
+			bsmFileCost("Кабель", 11, bsmCostB, bsmCostA),
+			bsmFileCost("Новая", 1),
+			bsmFileCost("Кабель", 12, bsmCostA),
+		})
+	bsmWantCounts(t, plan, 2, 1, 0, 0)
+	if *bsmUpdByID(t, plan, "1").PricePerUnit != 12 || plan.Inserts[0].PricePerUnit != 11 || plan.Inserts[1].Name != "Новая" {
+		t.Fatalf("plan: %+v", plan)
+	}
+}
+
+func TestTenderBsmPlanImportCost_FileDuplicates(t *testing.T) {
+	// Строка без затраты рядом с такой же с затратой — дубль в любом порядке.
+	for _, rows := range [][]repository.TenderBsmImportRow{
+		{bsmFileCost("Кабель", 1), bsmFileCost("кабель.", 2, bsmCostA)},
+		{bsmFileCost("кабель.", 2, bsmCostA), bsmFileCost("Кабель", 1)},
+	} {
+		plan := PlanTenderBsmImport(nil, rows)
+		bsmWantCounts(t, plan, 1, 0, 0, 1)
+		if plan.Inserts[0].PricePerUnit != 2 {
+			t.Fatalf("должна остаться строка с затратой: %+v", plan.Inserts)
+		}
+	}
+	// Та же первая затрата — дубль; другая — отдельная строка.
+	plan := PlanTenderBsmImport(nil, []repository.TenderBsmImportRow{
+		bsmFileCost("Кабель", 1, bsmCostA), bsmFileCost("Кабель", 2, bsmCostA, bsmCostB), bsmFileCost("Кабель", 3, bsmCostB),
+	})
+	bsmWantCounts(t, plan, 2, 0, 0, 1)
+}
+
+func TestTenderBsmValidateImport_RowCosts(t *testing.T) {
+	row := bsmImpRow("a", "шт", 1, "")
+	row.DetailCostCategoryIDs = []string{" " + strings.ToUpper(bsmCostA) + " ", "", bsmCostA, bsmCostB}
+	rows, _, err := ValidateTenderBsmImport(TenderBsmImportInput{Rows: []TenderBsmImportRowInput{row}})
+	if err != nil || len(rows[0].CostIDs) != 2 || rows[0].CostIDs[0] != bsmCostA || rows[0].CostIDs[1] != bsmCostB {
+		t.Fatalf("нормализация затрат: %+v, %v", rows, err)
+	}
+
+	bad := bsmImpRow("b", "шт", 1, "")
+	bad.DetailCostCategoryIDs = []string{bsmCostA, "zzz"}
+	_, _, err = ValidateTenderBsmImport(TenderBsmImportInput{Rows: []TenderBsmImportRowInput{row, bad}})
+	if !bsmIsValidationErr(err) || !strings.HasPrefix(err.Error(), "Строка 2:") {
+		t.Fatalf("невалидный id: %v", err)
+	}
+
+	many := make([]string, 21)
+	for i := range many {
+		many[i] = fmt.Sprintf("aaaaaaaa-0000-0000-0000-%012d", i)
+	}
+	bad.DetailCostCategoryIDs = many
+	if _, _, err := ValidateTenderBsmImport(TenderBsmImportInput{Rows: []TenderBsmImportRowInput{bad}}); !bsmIsValidationErr(err) ||
+		!strings.HasPrefix(err.Error(), "Строка 1:") {
+		t.Fatalf("21 затрата: %v", err)
+	}
+	bad.DetailCostCategoryIDs = many[:20]
+	if _, _, err := ValidateTenderBsmImport(TenderBsmImportInput{Rows: []TenderBsmImportRowInput{bad}}); err != nil {
+		t.Fatalf("20 затрат: %v", err)
 	}
 }

@@ -67,6 +67,8 @@ export interface ITenderBsmRefreshResult {
   obsolete: number;
   /** Новые группы, пропущенные как дубли (то же наименование и цена, что уже есть в БСМ). */
   duplicates: number;
+  /** Существующие строки без ссылки, получившие ссылку на КП из расчёта. */
+  links_filled?: number;
 }
 
 /** Затрата, из которой подтягивать расчёт: категория или детализация (детализация главнее). */
@@ -84,11 +86,16 @@ export interface ITenderBsmImportRow {
   unit_code: string;
   price_per_unit: number;
   quote_link: string;
+  /**
+   * Затрата из файла: подходящие детализации в порядке предпочтения (локация не указана — все).
+   * Нет поля — затраты в файле нет.
+   */
+  detail_cost_category_ids?: string[];
 }
 
 export interface ITenderBsmImportPayload {
   rows: ITenderBsmImportRow[];
-  /** Затрата для новых строк; пусто — без затраты. */
+  /** Затрата для новых строк, у которых нет своей; пусто — без затраты. */
   detail_cost_category_id?: string;
 }
 
@@ -96,13 +103,13 @@ export interface ITenderBsmImportResult {
   items: ITenderBsmItem[];
   /** Новые строки (наименования не нашлось в БСМ). */
   added: number;
-  /** Строки БСМ, где изменились цена, ед. изм. или ссылка. */
+  /** Строки БСМ, где изменились цена, ед. изм., ссылка или затрата. */
   updated: number;
   /** Совпало по наименованию, но значения те же. */
   unchanged: number;
   /** Не добавлены: новое наименование без ед. изм. */
   skipped: number;
-  /** Повторы наименования в файле (учтён первый). */
+  /** Повторы строк в файле (наименование и затрата; учтена первая). */
   duplicates: number;
 }
 
@@ -177,14 +184,30 @@ export interface ITenderBsmKpLink {
   expires_at: string;
 }
 
-/** Новые 30-дневные внешние ссылки на каждый файл КП портала, привязанный к строкам БСМ. */
-export const createTenderBsmKpLinks = async (tenderId: string): Promise<ITenderBsmKpLink[]> => {
-  const res = await apiFetch<{ links: ITenderBsmKpLink[] } | { data: { links: ITenderBsmKpLink[] } }>(
-    `${bsmPath(tenderId)}/kp-links`,
-    { method: 'POST', timeoutMs: LONG_TIMEOUT_MS },
-  );
+/** Какому файлу КП соответствует портальная ссылка из колонки «Ссылка на КП» (текст после trim). */
+export interface ITenderBsmKpQuoteLink {
+  quote_link: string;
+  kp_file_id: string;
+}
+
+export interface ITenderBsmKpLinks {
+  links: ITenderBsmKpLink[];
+  quote_links: ITenderBsmKpQuoteLink[];
+}
+
+/**
+ * Новые внешние ссылки на 3 месяца на файлы КП портала: привязанные к строкам БСМ и
+ * найденные по портальным ссылкам из колонки «Ссылка на КП».
+ */
+export const createTenderBsmKpLinks = async (tenderId: string): Promise<ITenderBsmKpLinks> => {
+  // Старый бэкенд не отдаёт quote_links.
+  type Body = { links?: ITenderBsmKpLink[]; quote_links?: ITenderBsmKpQuoteLink[] };
+  const res = await apiFetch<Body | { data: Body }>(`${bsmPath(tenderId)}/kp-links`, {
+    method: 'POST',
+    timeoutMs: LONG_TIMEOUT_MS,
+  });
   const body = 'data' in res ? res.data : res;
-  return body.links ?? [];
+  return { links: body.links ?? [], quote_links: body.quote_links ?? [] };
 };
 
 /** Удаляет строки (мягко); возвращает число удалённых. */

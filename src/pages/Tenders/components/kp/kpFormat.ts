@@ -82,14 +82,14 @@ export const kpFileDate = (file: Pick<ITenderKpFile, 'source_modified_at' | 'cre
 export const kpFileSource = (file: Pick<ITenderKpFile, 'origin' | 'created_by_name'>): string =>
   file.origin === 'gdrive' ? 'Google Диск' : (file.created_by_name ?? '');
 
-export interface IKpGroup {
+export interface IKpGroup<T> {
   folder: string;
-  files: ITenderKpFile[];
+  files: T[];
 }
 
 /** Группы по полной строке раздела, по алфавиту; «Без раздела» первой. */
-export const groupKpFiles = (files: ITenderKpFile[]): IKpGroup[] => {
-  const map = new Map<string, ITenderKpFile[]>();
+export const groupKpFiles = <T extends Pick<ITenderKpFile, 'folder' | 'file_name'>>(files: T[]): IKpGroup<T>[] => {
+  const map = new Map<string, T[]>();
   files.forEach((f) => {
     const list = map.get(f.folder);
     if (list) list.push(f);
@@ -118,6 +118,31 @@ export const pluralFiles = (n: number): string => {
   if (m10 === 1 && m100 !== 11) return 'файл';
   if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return 'файла';
   return 'файлов';
+};
+
+/** Стандартные типы затрат — подсказки раздела сверх тех, что уже есть у тендера. */
+const STANDARD_FOLDERS = [
+  'Нулевой цикл',
+  'Монолит',
+  'Металлические конструкции',
+  'Кладка',
+  'Гидроизоляция и кровля',
+  'Фасады',
+  'Отделка',
+  'Двери, люки, ворота',
+  'Механика',
+  'ЭОМ',
+  'Слаботочные системы',
+  'ТХ',
+  'Вертикальный транспорт',
+  'Благоустройство',
+];
+
+/** Подсказки раздела: сначала разделы тендера, затем стандартные, которых у него ещё нет. */
+export const kpFolderOptions = (folders: string[]): string[] => {
+  const own = folders.filter((f) => f !== '');
+  const taken = new Set(own.map((f) => f.toLowerCase()));
+  return [...own, ...STANDARD_FOLDERS.filter((f) => !taken.has(f.toLowerCase()))];
 };
 
 export const MAX_KP_FILE_BYTES = 300 * 1024 * 1024;

@@ -1,11 +1,20 @@
 import { useMemo, useState } from 'react';
 import type { FC } from 'react';
 import { Alert, Button, Form, Modal, Select, Typography, Upload } from 'antd';
-import { UploadOutlined } from '@ant-design/icons';
-import type { ITenderBsmImportPayload } from '../../../lib/api/tenderBsm';
+import { DownloadOutlined, UploadOutlined } from '@ant-design/icons';
+import type { ITenderBsmImportPayload, ITenderBsmImportRow } from '../../../lib/api/tenderBsm';
 import type { ICostRefs } from '../hooks/useTenderBsm';
 import { parseBsmExcel } from '../utils/parseBsmExcel';
 import type { IParsedBsmExcel } from '../utils/parseBsmExcel';
+import { downloadBsmImportTemplate } from '../utils/bsmImportTemplate';
+import {
+  buildBsmCostIndex,
+  getBsmCostIds,
+  groupBsmCostTexts,
+  normalizeCostLabel,
+} from '../utils/resolveBsmCost';
+import type { BsmCostPicks } from '../utils/resolveBsmCost';
+import { TenderBsmImportCosts } from './TenderBsmImportCosts';
 import styles from '../TenderBsm.module.css';
 
 const { Text } = Typography;
@@ -44,20 +53,26 @@ export const TenderBsmImportModal: FC<ITenderBsmImportModalProps> = ({
   const [pickedDetailId, setPickedDetailId] = useState<string | null | undefined>(undefined);
   const detailId = pickedDetailId === undefined ? defaultDetailId : (pickedDetailId ?? undefined);
 
+  const [costPicks, setCostPicks] = useState<BsmCostPicks>({});
+
   const detailOptions = useMemo(
     () => costRefs.details.map((d) => ({ value: d.value, label: d.fullLabel })),
     [costRefs.details],
   );
+  const costIndex = useMemo(() => buildBsmCostIndex(costRefs.details), [costRefs.details]);
+  const costGroups = useMemo(() => groupBsmCostTexts(file?.parsed.rows ?? [], costIndex), [file, costIndex]);
 
   const reset = () => {
     setFile(null);
     setError(null);
     setShowSkipped(false);
     setPickedDetailId(undefined);
+    setCostPicks({});
   };
 
   const handleFile = async (raw: File) => {
     setShowSkipped(false);
+    setCostPicks({});
     try {
       const parsed = parseBsmExcel(await raw.arrayBuffer());
       setFile({ fileName: raw.name, parsed });
@@ -70,7 +85,14 @@ export const TenderBsmImportModal: FC<ITenderBsmImportModalProps> = ({
 
   const handleOk = async () => {
     if (!file || file.parsed.rows.length === 0) return;
-    const payload: ITenderBsmImportPayload = { rows: file.parsed.rows };
+    // Только поля контракта: номер строки и текст затраты на сервер не уходят.
+    const rows = file.parsed.rows.map(({ name, unit_code, price_per_unit, quote_link, costText }) => {
+      const row: ITenderBsmImportRow = { name, unit_code, price_per_unit, quote_link };
+      const ids = getBsmCostIds(costGroups.get(normalizeCostLabel(costText)), costPicks);
+      if (ids.length > 0) row.detail_cost_category_ids = ids;
+      return row;
+    });
+    const payload: ITenderBsmImportPayload = { rows };
     if (detailId) payload.detail_cost_category_id = detailId;
     if (await onSubmit(payload, file.parsed.skipped.length)) onCancel();
   };
@@ -92,17 +114,31 @@ export const TenderBsmImportModal: FC<ITenderBsmImportModalProps> = ({
       maskClosable={false}
       rootClassName={styles.modalRoot}
     >
-      <Upload
-        accept=".xlsx,.xls"
-        maxCount={1}
-        showUploadList={false}
-        beforeUpload={(raw) => {
-          void handleFile(raw);
-          return false;
-        }}
-      >
-        <Button icon={<UploadOutlined />}>{file ? 'Выбрать другой файл' : 'Выбрать файл'}</Button>
-      </Upload>
+      <Text type="secondary" className={styles.wrapText}>
+        Колонки файла: Наименование, Ед. изм., Цена, Затрата на строительство (или две: категория и детализация),
+        Ссылка на КП
+      </Text>
+      <div className={`${styles.actions} ${styles.importActions}`}>
+        <Upload
+          accept=".xlsx,.xls"
+          maxCount={1}
+          showUploadList={false}
+          beforeUpload={(raw) => {
+            void handleFile(raw);
+            return false;
+          }}
+        >
+          <Button icon={<UploadOutlined />}>{file ? 'Выбрать другой файл' : 'Выбрать файл'}</Button>
+        </Upload>
+        <Button
+          type="link"
+          icon={<DownloadOutlined />}
+          disabled={costRefs.details.length === 0}
+          onClick={() => downloadBsmImportTemplate(costRefs.details)}
+        >
+          Скачать шаблон
+        </Button>
+      </div>
       {error && <Alert className={styles.importAlert} type="error" showIcon message={error} />}
       {file && (
         <div className={styles.importInfo}>
@@ -134,11 +170,11 @@ export const TenderBsmImportModal: FC<ITenderBsmImportModalProps> = ({
       )}
       <Form layout="vertical" className={styles.importForm}>
         <Form.Item
-          label="Затрата для новых строк"
+          label="Затрата для новых строк, у которых её нет в файле"
           extra={
             <Text type="secondary">
-              Совпавшие по наименованию (без учёта регистра, пробелов и знаков) обновятся: цена, ед. изм.,
-              ссылка на КП. Новые добавятся с этой затратой
+              У совпавших по наименованию (без учёта регистра, пробелов и знаков) обновятся цена, ед. изм., ссылка
+              на КП и затрата, если она указана в файле
             </Text>
           }
         >
@@ -156,6 +192,17 @@ export const TenderBsmImportModal: FC<ITenderBsmImportModalProps> = ({
           />
         </Form.Item>
       </Form>
+      {file && file.parsed.rows.length > 0 && (
+        <TenderBsmImportCosts
+          rows={file.parsed.rows}
+          hasCostColumn={file.parsed.hasCostColumn}
+          groups={costGroups}
+          picks={costPicks}
+          details={costRefs.details}
+          defaultDetailId={detailId}
+          onPick={(key, id) => setCostPicks((prev) => ({ ...prev, [key]: id }))}
+        />
+      )}
     </Modal>
   );
 };

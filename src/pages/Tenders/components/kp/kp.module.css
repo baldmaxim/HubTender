@@ -536,10 +536,6 @@
   .search {
     flex: 1 1 auto;
   }
-
-  .meta {
-    margin-top: -10px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

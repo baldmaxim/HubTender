@@ -17,7 +17,8 @@ import (
 )
 
 // Привязка строк БСМ к файлам КП и внешние ссылки при выгрузке (миграции 2026_12_tender_bsm.sql,
-// 2026_12_tender_kp_files.sql, 2026_12_tender_kp_share_links.sql, 2026_12_tender_bsm_kp_file.sql).
+// 2026_12_tender_kp_files.sql, 2026_12_tender_kp_share_links.sql, 2026_12_tender_bsm_kp_file.sql,
+// 2026_12_tender_kp_share_permanent.sql).
 // Без HUBTENDER_TEST_DATABASE_URL пропускается.
 
 type bsmKPFixture struct {
@@ -117,6 +118,18 @@ type bsmKPLinksJSON struct {
 		URL       string    `json:"url"`
 		ExpiresAt time.Time `json:"expires_at"`
 	} `json:"links"`
+	QuoteLinks []struct {
+		QuoteLink string `json:"quote_link"`
+		KPFileID  string `json:"kp_file_id"`
+	} `json:"quote_links"`
+}
+
+// checkBsmTTL — срок ссылки выгрузки БСМ ≈90 дней.
+func checkBsmTTL(t *testing.T, expiresAt time.Time) {
+	t.Helper()
+	if d := time.Until(expiresAt); d < 89*24*time.Hour || d > 90*24*time.Hour+time.Hour {
+		t.Errorf("срок %v, ожидалось ≈90 дней", d)
+	}
 }
 
 func TestTenderBsmKPFile_PatchListAndForeignFile(t *testing.T) {
@@ -206,7 +219,7 @@ func TestTenderBsmKPFile_KPLinks(t *testing.T) {
 	// Нет привязанных файлов → пустой массив (не null).
 	rec := f.call(f.alice, http.MethodPost, linksURL, "")
 	kpWant(t, rec, http.StatusOK)
-	if strings.TrimSpace(rec.Body.String()) != `{"links":[]}` {
+	if strings.TrimSpace(rec.Body.String()) != `{"links":[],"quote_links":[]}` {
 		t.Fatalf("пусто: %s", rec.Body.String())
 	}
 
@@ -244,9 +257,7 @@ func TestTenderBsmKPFile_KPLinks(t *testing.T) {
 		if !strings.HasPrefix(l.URL, "https://portal.test/k/") {
 			t.Fatalf("url %q", l.URL)
 		}
-		if d := time.Until(l.ExpiresAt); d < 29*24*time.Hour || d > 30*24*time.Hour+time.Hour {
-			t.Errorf("срок %v, ожидалось ≈30 дней", d)
-		}
+		checkBsmTTL(t, l.ExpiresAt)
 		pub := f.send(f.bsm, "", http.MethodGet, strings.TrimPrefix(l.URL, "https://portal.test"), nil, "")
 		kpWant(t, pub, http.StatusOK)
 		if pub.Body.String() != string(data) {
@@ -275,5 +286,113 @@ func TestTenderBsmKPFile_KPLinks(t *testing.T) {
 	f.scan(&n, `SELECT count(*) FROM public.tender_kp_share_links WHERE file_id = $1::uuid AND created_by = $2::uuid`, fileA, f.alice)
 	if n != 2 {
 		t.Fatalf("ссылок на файл A от alice: %d, ожидалось 2", n)
+	}
+
+	// Постоянные ссылки выгрузку БСМ не меняют: по-прежнему новые ссылки на 90 дней.
+	permanent := f.ensureShares(f.alice)
+	rec = f.call(f.alice, http.MethodPost, linksURL, "")
+	kpWant(t, rec, http.StatusOK)
+	var third bsmKPLinksJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &third); err != nil {
+		t.Fatal(err)
+	}
+	if len(third.Links) != 2 {
+		t.Fatalf("после постоянных ссылок: %d", len(third.Links))
+	}
+	for _, l := range third.Links {
+		if l.URL == permanent[l.KPFileID] {
+			t.Errorf("БСМ выдал постоянную ссылку: %s", l.URL)
+		}
+		checkBsmTTL(t, l.ExpiresAt)
+	}
+}
+
+// Ссылка на КП, записанная в quote_link строки без привязки к файлу.
+func TestTenderBsmKPFile_KPLinksFromQuoteLink(t *testing.T) {
+	f := newBsmKPFixture(t)
+	upload := func(name string) string {
+		return f.uploadID(f.alice, "", name, "application/pdf", []byte("%PDF "+name))
+	}
+	fileA, fileB, fileC, fileD := upload("A.pdf"), upload("B.pdf"), upload("C.pdf"), upload("D.pdf")
+	fileE, fileF := upload("E.pdf"), upload("F.pdf")
+
+	var foreign string
+	f.scan(&foreign, `INSERT INTO public.tender_kp_files (tender_number, file_name, size_bytes, sha256, storage_key)
+	                  VALUES ($1, 'foreign.pdf', 1, 'x', 'foreign-quote') RETURNING id::text`, f.otherNum)
+	t.Cleanup(func() {
+		_, _ = f.pool.Exec(context.Background(), `DELETE FROM public.tender_kp_files WHERE id = $1::uuid`, foreign)
+	})
+	rec := f.ensureRec(f.alice, f.otherNum)
+	kpWant(t, rec, http.StatusOK)
+	foreignURL := f.decodeEnsured(rec)[foreign]
+	permanent := f.ensureShares(f.alice)
+
+	// C — истёкшая ссылка со сроком, D — отозванная постоянная.
+	expired, _ := f.mustShare(f.alice, fileC, "1")
+	if _, err := f.pool.Exec(context.Background(),
+		`UPDATE public.tender_kp_share_links SET expires_at = now() - interval '1 day' WHERE id = $1::uuid`, expired.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(context.Background(),
+		`UPDATE public.tender_kp_share_links SET revoked_at = now() WHERE file_id = $1::uuid`, fileD); err != nil {
+		t.Fatal(err)
+	}
+
+	row := func(quote string) string {
+		id := f.newItem(f.alice, f.v2, "Материал")
+		if _, err := f.pool.Exec(context.Background(),
+			`UPDATE public.tender_bsm_items SET quote_link = $2 WHERE id = $1::uuid`, id, quote); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	// A — и по привязке, и по ссылке: одна ссылка на файл.
+	kpWant(t, f.patchKP(f.alice, f.v2, f.newItem(f.alice, f.v2, "Привязка"), `"`+fileA+`"`), http.StatusOK)
+	row(permanent[fileA])
+	quoteB := strings.Replace(permanent[fileB], "https://portal.test/k/", "https://kp.su10.ru/", 1) + "?from=excel"
+	row("  " + quoteB + " \t\n")
+	row(quoteB) // та же ссылка во второй строке — один элемент quote_links
+	row(expired.URL)
+	row(permanent[fileD])
+	// Не распознаются: чужой тендер, Google, похожий на токен путь, удалённая строка,
+	// quote_link строки с привязкой.
+	row(foreignURL)
+	row("https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view")
+	row("https://example.com/AAAAAAAAAAAA")
+	deleted := row(permanent[fileE])
+	kpWant(t, f.call(f.alice, http.MethodPost, f.bsmBase(f.v2)+"/items/delete", `{"ids":["`+deleted+`"]}`), http.StatusOK)
+	bound := row(permanent[fileF])
+	kpWant(t, f.patchKP(f.alice, f.v2, bound, `"`+fileA+`"`), http.StatusOK)
+
+	rec = f.call(f.alice, http.MethodPost, f.bsmBase(f.v2)+"/kp-links", "")
+	kpWant(t, rec, http.StatusOK)
+	var out bsmKPLinksJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	gotFiles := map[string]int{}
+	for _, l := range out.Links {
+		gotFiles[l.KPFileID]++
+		checkBsmTTL(t, l.ExpiresAt)
+		if l.URL == permanent[l.KPFileID] {
+			t.Errorf("выдана постоянная ссылка: %s", l.URL)
+		}
+		kpWant(t, f.send(f.bsm, "", http.MethodGet, strings.TrimPrefix(l.URL, "https://portal.test"), nil, ""), http.StatusOK)
+	}
+	if len(out.Links) != 4 || gotFiles[fileA] != 1 || gotFiles[fileB] != 1 || gotFiles[fileC] != 1 || gotFiles[fileD] != 1 {
+		t.Fatalf("links: %s", rec.Body.String())
+	}
+	quotes := map[string]string{}
+	for _, q := range out.QuoteLinks {
+		quotes[q.QuoteLink] = q.KPFileID
+	}
+	want := map[string]string{permanent[fileA]: fileA, quoteB: fileB, expired.URL: fileC, permanent[fileD]: fileD}
+	if len(out.QuoteLinks) != len(want) {
+		t.Fatalf("quote_links: %s", rec.Body.String())
+	}
+	for quote, file := range want {
+		if quotes[quote] != file {
+			t.Errorf("quote_links[%q]=%q, ожидался %q", quote, quotes[quote], file)
+		}
 	}
 }

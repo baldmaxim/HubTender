@@ -7,16 +7,26 @@ export interface IBsmSkippedRow {
   reason: string;
 }
 
+/** Строка файла: поля контракта импорта (без затраты), номер строки Excel и текст затраты. */
+export interface IParsedBsmRow extends ITenderBsmImportRow {
+  excelRow: number;
+  /** Пусто — затраты у строки нет. */
+  costText: string;
+}
+
 export interface IParsedBsmExcel {
   sheetName: string;
-  rows: ITenderBsmImportRow[];
+  rows: IParsedBsmRow[];
+  /** В файле есть колонка затраты. */
+  hasCostColumn: boolean;
   /** Строки, не попавшие в импорт по причине, о которой стоит сказать пользователю. */
   skipped: IBsmSkippedRow[];
 }
 
 const SHEET_NAME = 'БСМ';
 const HEADER_SCAN_ROWS = 30;
-const HEADER_ERROR = 'Не найдена строка заголовков: Наименование, Ед. изм., Цена, Ссылка на КП';
+const HEADER_ERROR =
+  'Не найдена строка заголовков: Наименование, Ед. изм., Цена, Затрата на строительство, Ссылка на КП';
 
 const normalize = (value: unknown): string =>
   String(value ?? '')
@@ -34,22 +44,43 @@ interface IColumns {
   price: number;
   unit: number;
   link: number;
+  /** Колонки затраты: пусто, одна или две (категория, детализация). */
+  cost: number[];
 }
+
+/** Колонки затраты по заголовку; цены, стоимости и ссылки затратой не считаются. */
+const findCostColumns = (cells: string[]): number[] => {
+  const usable = cells.map((c) => (/цена|стоимост|ссылк/.test(c) ? '' : c));
+  const isDetail = (c: string): boolean => c.includes('детализ') && !c.includes('категор');
+  const isCategory = (c: string): boolean => c.includes('категор') && !c.includes('детализ');
+  const category = usable.findIndex(isCategory);
+  const detail = usable.findIndex(isDetail);
+  if (category !== -1 && detail !== -1) return [category, detail];
+  const combined = usable.findIndex((c) => c.includes('затрат') || (c.includes('категор') && c.includes('детализ')));
+  const single = [combined, detail, category].find((i) => i !== -1);
+  return single === undefined ? [] : [single];
+};
 
 const findColumns = (grid: unknown[][]): IColumns | null => {
   const limit = Math.min(grid.length, HEADER_SCAN_ROWS);
   for (let r = 0; r < limit; r += 1) {
     const cells = grid[r].map(normalize);
-    const name = cells.findIndex((c) => c.includes('наименован'));
-    const price = cells.findIndex((c, i) => i !== name && c.includes('цена'));
+    let cost = findCostColumns(cells);
+    let name = cells.findIndex((c, i) => !cost.includes(i) && c.includes('наименован'));
+    if (name === -1) {
+      // Единственная колонка наименования («Наименование работ и затрат») — не затрата.
+      name = cells.findIndex((c) => c.includes('наименован'));
+      if (name !== -1) cost = findCostColumns(cells.map((c, i) => (i === name ? '' : c)));
+    }
+    const price = cells.findIndex((c, i) => i !== name && !cost.includes(i) && c.includes('цена'));
     if (name === -1 || price === -1) continue;
-    const used = new Set([name, price]);
+    const used = new Set([name, price, ...cost]);
     let unit = cells.findIndex((c, i) => !used.has(i) && c.includes('ед') && c.includes('изм'));
     if (unit === -1) unit = cells.findIndex((c, i) => !used.has(i) && c.includes('единиц'));
     if (unit !== -1) used.add(unit);
     let link = cells.findIndex((c, i) => !used.has(i) && c.includes('ссылк'));
     if (link === -1) link = cells.findIndex((c, i) => !used.has(i) && /(^|[^а-я])кп([^а-я]|$)/.test(c));
-    return { headerRow: r, name, price, unit, link };
+    return { headerRow: r, name, price, unit, link, cost };
   }
   return null;
 };
@@ -90,7 +121,7 @@ export const parseBsmExcel = (data: ArrayBuffer): IParsedBsmExcel => {
     return (typeof target === 'string' && target.trim()) || text(cell);
   };
 
-  const rows: ITenderBsmImportRow[] = [];
+  const rows: IParsedBsmRow[] = [];
   const skipped: IBsmSkippedRow[] = [];
   for (let r = columns.headerRow + 1; r < grid.length; r += 1) {
     const line = grid[r];
@@ -124,7 +155,10 @@ export const parseBsmExcel = (data: ArrayBuffer): IParsedBsmExcel => {
       unit_code: text(unitCell),
       price_per_unit: price,
       quote_link: columns.link === -1 ? '' : linkOf(r, columns.link, line[columns.link]),
+      excelRow,
+      // Две колонки дают «категория / детализация»; пустая часть не склеивается.
+      costText: columns.cost.map((col) => text(line[col])).filter(Boolean).join(' / '),
     });
   }
-  return { sheetName, rows, skipped };
+  return { sheetName, rows, skipped, hasCostColumn: columns.cost.length > 0 };
 };

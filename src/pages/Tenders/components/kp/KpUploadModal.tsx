@@ -6,7 +6,8 @@ import { useQaCssVars } from '../qa/hooks/useQaCssVars';
 import { filesFromClipboard } from '../qa/qaFiles';
 import { useKpUploadQueue } from './hooks/useKpUploadQueue';
 import { KpUploadQueueList } from './KpUploadQueueList';
-import { MAX_KP_FILE_BYTES, NO_FOLDER_LABEL } from './kpFormat';
+import { kpFolderOptions, MAX_KP_FILE_BYTES, NO_FOLDER_LABEL } from './kpFormat';
+import type { KpLinkMap } from './kpLinks';
 import styles from './kp.module.css';
 
 interface IKpUploadModalProps {
@@ -14,21 +15,29 @@ interface IKpUploadModalProps {
   tenderNumber: string;
   /** Разделы, которые уже есть у тендера (подсказки). */
   folders: string[];
+  /** Постоянные ссылки файлов тендера (для уже загруженных). */
+  links: KpLinkMap;
+  linksFailed: boolean;
   onClose: () => void;
   /** Вызывается после завершения загрузки, если хотя бы один файл ушёл. */
   onUploaded: () => void;
 }
 
-export const KpUploadModal: FC<IKpUploadModalProps> = ({ open, tenderNumber, folders, onClose, onUploaded }) => {
+export const KpUploadModal: FC<IKpUploadModalProps> = ({
+  open,
+  tenderNumber,
+  folders,
+  links,
+  linksFailed,
+  onClose,
+  onUploaded,
+}) => {
   const { message } = App.useApp();
   const cssVars = useQaCssVars();
   const queue = useKpUploadQueue();
   const [folder, setFolder] = useState('');
 
-  const options = useMemo(
-    () => folders.filter((f) => f !== '').map((f) => ({ value: f })),
-    [folders],
-  );
+  const options = useMemo(() => kpFolderOptions(folders).map((f) => ({ value: f })), [folders]);
 
   const addFiles = (files: File[]) => {
     const accepted = files.filter((f) => f.size <= MAX_KP_FILE_BYTES);
@@ -102,7 +111,7 @@ export const KpUploadModal: FC<IKpUploadModalProps> = ({ open, tenderNumber, fol
     >
       <div style={modalStyle} className={styles.uploadBody}>
         <label className={styles.fieldLabel} htmlFor="kp-folder">
-          Раздел
+          Тип затрат (раздел)
         </label>
         <AutoComplete
           id="kp-folder"
@@ -133,7 +142,13 @@ export const KpUploadModal: FC<IKpUploadModalProps> = ({ open, tenderNumber, fol
           <p className="ant-upload-hint">Можно вставить из буфера (Ctrl+V). До 300 МБ на файл.</p>
         </Upload.Dragger>
         {queue.items.length > 0 ? (
-          <KpUploadQueueList items={queue.items} running={queue.running} onRemove={queue.remove} />
+          <KpUploadQueueList
+            items={queue.items}
+            running={queue.running}
+            onRemove={queue.remove}
+            links={links}
+            linksFailed={linksFailed}
+          />
         ) : null}
       </div>
     </Modal>

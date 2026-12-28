@@ -22,7 +22,7 @@ type tenderBsmServicer interface {
 	Create(ctx context.Context, tenderID string, in services.TenderBsmCreateInput) (*repository.TenderBsmItem, error)
 	Update(ctx context.Context, tenderID, itemID string, in services.TenderBsmUpdateInput) (*repository.TenderBsmItem, error)
 	Delete(ctx context.Context, tenderID string, ids []string) (int, error)
-	KPLinks(ctx context.Context, p services.QAPrincipal, tenderID string) ([]services.TenderBsmKPLink, error)
+	KPLinks(ctx context.Context, p services.QAPrincipal, tenderID string) (*services.TenderBsmKPLinks, error)
 }
 
 // TenderBsmHandler serves /api/v1/tenders/{id}/bsm*.
@@ -190,8 +190,8 @@ func (h *TenderBsmHandler) DeleteItems(w http.ResponseWriter, r *http.Request) {
 	renderJSON(w, r, http.StatusOK, dataEnvelope{Data: map[string]int{"deleted": n}})
 }
 
-// KPLinks handles POST /api/v1/tenders/{id}/bsm/kp-links: новые 30-дневные внешние ссылки
-// на файлы КП, привязанные к строкам БСМ. Ответ — голый {"links":[…]}, как у «КП тендера».
+// KPLinks handles POST /api/v1/tenders/{id}/bsm/kp-links: новые 90-дневные внешние ссылки
+// на файлы КП строк БСМ. Ответ — голый {"links":[…],"quote_links":[…]}, как у «КП тендера».
 func (h *TenderBsmHandler) KPLinks(w http.ResponseWriter, r *http.Request) {
 	tenderID, ok := tenderBsmTenderID(w, r)
 	if !ok {
@@ -201,7 +201,7 @@ func (h *TenderBsmHandler) KPLinks(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	links, err := h.svc.KPLinks(r.Context(), p, tenderID)
+	out, err := h.svc.KPLinks(r.Context(), p, tenderID)
 	if err != nil {
 		var ke *services.KPError
 		var qe *repository.QAError
@@ -212,8 +212,14 @@ func (h *TenderBsmHandler) KPLinks(w http.ResponseWriter, r *http.Request) {
 		h.renderErr(w, r, err, "failed to create bsm kp links")
 		return
 	}
-	if links == nil {
-		links = []services.TenderBsmKPLink{}
+	if out == nil {
+		out = &services.TenderBsmKPLinks{}
 	}
-	kpJSON(w, r, http.StatusOK, map[string]any{"links": links})
+	if out.Links == nil {
+		out.Links = []services.TenderBsmKPLink{}
+	}
+	if out.QuoteLinks == nil {
+		out.QuoteLinks = []services.TenderBsmKPQuoteLink{}
+	}
+	kpJSON(w, r, http.StatusOK, out)
 }

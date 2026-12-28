@@ -30,6 +30,15 @@ export const withCurrentCostOption = (
 export const getItemSum = (item: Pick<ITenderBsmItem, 'quantity' | 'price_per_unit'>): number | null =>
   item.quantity === null ? null : Math.round(item.quantity * item.price_per_unit);
 
+/** Похожа на ссылку портала на КП: последний сегмент пути — 12 символов [0-9A-Za-z]. */
+export const isPortalKpLink = (value: string | null | undefined): boolean => {
+  const path = (value ?? '')
+    .trim()
+    .split(/[?#]/)[0]
+    .replace(/^[a-z][a-z\d+.-]*:\/\/[^/]*/i, '');
+  return /\/[0-9A-Za-z]{12}\/?$/.test(path);
+};
+
 export const isHttpUrl = (value: string | null | undefined): boolean => /^https?:\/\//i.test((value ?? '').trim());
 
 /** Формат цены в поле: пробелы между тысячами, запятая-разделитель. Пока вводят — текст как есть. */

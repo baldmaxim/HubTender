@@ -14,6 +14,7 @@ import (
 
 	"github.com/su10/hubtender/backend/internal/calc"
 	"github.com/su10/hubtender/backend/internal/repository"
+	"github.com/su10/hubtender/backend/internal/tenderkp"
 )
 
 // БСМ (базовая стоимость материалов) по тендеру: строки добавляются из материалов
@@ -503,21 +504,34 @@ func (s *TenderBsmService) Delete(ctx context.Context, tenderID string, ids []st
 	return n, nil
 }
 
-// TenderBsmKPLinkTTLDays — срок внешней ссылки на файл КП при выгрузке БСМ.
-const TenderBsmKPLinkTTLDays = 30
+// TenderBsmKPLinkTTLDays — срок внешней ссылки на файл КП при выгрузке БСМ (3 месяца).
+const TenderBsmKPLinkTTLDays = 90
 
-// TenderBsmKPLink — новая внешняя ссылка на файл КП, привязанный к строкам БСМ.
+// TenderBsmKPLink — новая внешняя ссылка на файл КП, нужный строкам БСМ.
 type TenderBsmKPLink struct {
-	KPFileID  string    `json:"kp_file_id"`
-	URL       string    `json:"url"`
-	ExpiresAt time.Time `json:"expires_at"`
+	KPFileID  string     `json:"kp_file_id"`
+	URL       string     `json:"url"`
+	ExpiresAt *time.Time `json:"expires_at"`
 }
 
-// KPLinks создаёт по одной новой 30-дневной внешней ссылке на каждый различный файл КП,
-// привязанный к не удалённым строкам БСМ тендера. Нужен доступ к КП тендера (иначе 403).
+// TenderBsmKPQuoteLink — quote_link строки (после trim), распознанный как внешняя ссылка на файл КП.
+type TenderBsmKPQuoteLink struct {
+	QuoteLink string `json:"quote_link"`
+	KPFileID  string `json:"kp_file_id"`
+}
+
+// TenderBsmKPLinks — ответ POST …/bsm/kp-links.
+type TenderBsmKPLinks struct {
+	Links      []TenderBsmKPLink      `json:"links"`
+	QuoteLinks []TenderBsmKPQuoteLink `json:"quote_links"`
+}
+
+// KPLinks создаёт по одной новой 90-дневной внешней ссылке на каждый различный файл КП: привязанный
+// к не удалённым строкам БСМ тендера либо указанный внешней ссылкой в quote_link строки без привязки
+// (иначе постоянная ссылка ушла бы Заказчику). Нужен доступ к КП тендера (иначе 403).
 // Ссылки создаются по одной; первая ошибка прерывает вызов (уже созданные ссылки остаются,
 // токен по ним не выдан и они истекут сами). Файл, удалённый между чтением и созданием, пропускается.
-func (s *TenderBsmService) KPLinks(ctx context.Context, p QAPrincipal, tenderID string) ([]TenderBsmKPLink, error) {
+func (s *TenderBsmService) KPLinks(ctx context.Context, p QAPrincipal, tenderID string) (*TenderBsmKPLinks, error) {
 	if s.kp == nil {
 		return nil, errors.New("tenderBsmService.KPLinks: KP service not configured")
 	}
@@ -533,8 +547,34 @@ func (s *TenderBsmService) KPLinks(ctx context.Context, p QAPrincipal, tenderID 
 	if err != nil {
 		return nil, fmt.Errorf("tenderBsmService.KPLinks: %w", err)
 	}
-	links := make([]TenderBsmKPLink, 0, len(ids))
+	quotes, err := s.repo.QuoteLinksWithoutKPFile(ctx, tenderID)
+	if err != nil {
+		return nil, fmt.Errorf("tenderBsmService.KPLinks: %w", err)
+	}
+	hashByQuote := map[string]string{}
+	hashes := []string{}
+	for _, raw := range quotes {
+		quote := strings.TrimSpace(raw)
+		if token, ok := tenderkp.ShareTokenFromLink(quote); ok {
+			hashByQuote[quote] = tenderkp.HashShareToken(token)
+			hashes = append(hashes, hashByQuote[quote])
+		}
+	}
+	fileByHash, err := s.repo.KPFilesByShareHashes(ctx, tenderID, hashes)
+	if err != nil {
+		return nil, fmt.Errorf("tenderBsmService.KPLinks: %w", err)
+	}
+	for _, id := range fileByHash {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+
+	out := &TenderBsmKPLinks{Links: []TenderBsmKPLink{}, QuoteLinks: []TenderBsmKPQuoteLink{}}
+	issued := map[string]bool{}
 	for _, id := range ids {
+		if issued[id] {
+			continue
+		}
 		c, err := s.kp.CreateShareLink(ctx, sess, id, TenderBsmKPLinkTTLDays)
 		if err != nil {
 			var ke *KPError
@@ -543,7 +583,14 @@ func (s *TenderBsmService) KPLinks(ctx context.Context, p QAPrincipal, tenderID 
 			}
 			return nil, fmt.Errorf("tenderBsmService.KPLinks: file %s: %w", id, err)
 		}
-		links = append(links, TenderBsmKPLink{KPFileID: id, URL: c.URL, ExpiresAt: c.ExpiresAt})
+		issued[id] = true
+		out.Links = append(out.Links, TenderBsmKPLink{KPFileID: id, URL: c.URL, ExpiresAt: c.ExpiresAt})
 	}
-	return links, nil
+	for quote, hash := range hashByQuote {
+		if id := fileByHash[hash]; issued[id] {
+			out.QuoteLinks = append(out.QuoteLinks, TenderBsmKPQuoteLink{QuoteLink: quote, KPFileID: id})
+		}
+	}
+	sort.Slice(out.QuoteLinks, func(i, j int) bool { return out.QuoteLinks[i].QuoteLink < out.QuoteLinks[j].QuoteLink })
+	return out, nil
 }

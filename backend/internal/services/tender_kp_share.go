@@ -47,11 +47,23 @@ func (s *TenderKPService) shareURL(token string) string {
 	return s.baseURL + KPSharePath + token
 }
 
-// KPShareCreated — ответ POST …/share-links. Токен виден только здесь.
+// KPShareCreated — ответ POST …/files/{id}/share-links. Токен ссылки со сроком виден только
+// здесь; постоянная ссылка повторно отдаётся этим же вызовом, списком и EnsureShareLinks.
 type KPShareCreated struct {
-	ID        string    `json:"id"`
-	URL       string    `json:"url"`
-	ExpiresAt time.Time `json:"expires_at"`
+	ID        string     `json:"id"`
+	URL       string     `json:"url"`
+	ExpiresAt *time.Time `json:"expires_at"` // nil — бессрочно
+}
+
+// KPShareFileURL — постоянная ссылка файла.
+type KPShareFileURL struct {
+	FileID string `json:"file_id"`
+	URL    string `json:"url"`
+}
+
+// KPShareEnsured — ответ POST …/{number}/share-links.
+type KPShareEnsured struct {
+	Links []KPShareFileURL `json:"links"`
 }
 
 // KPShareList — ответ GET …/share-links.
@@ -77,10 +89,14 @@ func errKPFileNotFound() error {
 	return kpErr(http.StatusNotFound, KPCodeNotFound, "Файл не найден")
 }
 
-// CreateShareLink создаёт ссылку на файл тендера; ttlDays — 1, 7 или 30 (иное — 400).
+// CreateShareLink создаёт ссылку на файл тендера; ttlDays — 1, 7, 30 или 90, при 0 возвращается
+// постоянная ссылка файла (существующая или новая); иное — 400.
 func (s *TenderKPService) CreateShareLink(ctx context.Context, sess *QASession, fileID string, ttlDays int) (*KPShareCreated, error) {
 	if !tenderkp.ValidShareTTL(ttlDays) {
-		return nil, BadRequestError("ttl_days: допустимы значения 1, 7 и 30")
+		return nil, BadRequestError("ttl_days: допустимы значения 0 (бессрочно), 1, 7, 30 и 90")
+	}
+	if ttlDays == tenderkp.ShareTTLPermanent {
+		return s.permanentShareLink(ctx, sess, fileID)
 	}
 	token, hash, err := tenderkp.NewShareToken()
 	if err != nil {
@@ -94,6 +110,34 @@ func (s *TenderKPService) CreateShareLink(ctx context.Context, sess *QASession, 
 		return nil, errKPFileNotFound()
 	}
 	return &KPShareCreated{ID: id, URL: s.shareURL(token), ExpiresAt: expires}, nil
+}
+
+// permanentShareLink — постоянная ссылка одного файла тендера; файла нет — 404.
+func (s *TenderKPService) permanentShareLink(ctx context.Context, sess *QASession, fileID string) (*KPShareCreated, error) {
+	if !repository.IsQAUUID(fileID) {
+		return nil, errKPFileNotFound()
+	}
+	links, err := s.repo.EnsurePermanentLinks(ctx, sess.TenderNumber, []string{fileID}, sess.Actor.UserID)
+	if err != nil {
+		return nil, err
+	}
+	if len(links) == 0 {
+		return nil, errKPFileNotFound()
+	}
+	return &KPShareCreated{ID: links[0].LinkID, URL: s.shareURL(links[0].Token)}, nil
+}
+
+// EnsureShareLinks возвращает постоянные ссылки всех файлов тендера, создавая недостающие.
+func (s *TenderKPService) EnsureShareLinks(ctx context.Context, sess *QASession) (*KPShareEnsured, error) {
+	links, err := s.repo.EnsurePermanentLinks(ctx, sess.TenderNumber, nil, sess.Actor.UserID)
+	if err != nil {
+		return nil, err
+	}
+	out := &KPShareEnsured{Links: make([]KPShareFileURL, 0, len(links))}
+	for _, l := range links {
+		out.Links = append(out.Links, KPShareFileURL{FileID: l.FileID, URL: s.shareURL(l.Token)})
+	}
+	return out, nil
 }
 
 // ListShareLinks возвращает ссылки файла тендера с флагом прав вызывающего.
@@ -111,6 +155,10 @@ func (s *TenderKPService) ListShareLinks(ctx context.Context, sess *QASession, f
 	}
 	for i := range items {
 		items[i].CanRevoke = KPCanRevokeShare(sess.Actor, items[i].CreatedBy)
+		if items[i].Token != nil {
+			url := s.shareURL(*items[i].Token)
+			items[i].URL = &url
+		}
 	}
 	return &KPShareList{Items: items}, nil
 }

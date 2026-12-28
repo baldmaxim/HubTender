@@ -55,7 +55,7 @@ func (s *stubTenderBsmSvc) Delete(context.Context, string, []string) (int, error
 	return 2, s.err
 }
 
-func (s *stubTenderBsmSvc) KPLinks(context.Context, services.QAPrincipal, string) ([]services.TenderBsmKPLink, error) {
+func (s *stubTenderBsmSvc) KPLinks(context.Context, services.QAPrincipal, string) (*services.TenderBsmKPLinks, error) {
 	return nil, s.err
 }
 

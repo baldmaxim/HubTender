@@ -21,7 +21,7 @@ import {
   TENDER_BSM_TABLE_WIDTH,
 } from './components/tenderBsmColumns';
 import { exportTenderBsmToExcel } from './utils/tenderBsmExport';
-import { EXPENSE_NONE, getItemCostLabel } from './tenderBsmHelpers';
+import { EXPENSE_NONE, getItemCostLabel, isPortalKpLink } from './tenderBsmHelpers';
 import styles from './TenderBsm.module.css';
 
 const { Text, Title } = Typography;
@@ -199,24 +199,33 @@ const TenderBsm: FC = () => {
       version: selectedVersion,
     };
     const kpIds = new Set(items.flatMap((item) => (item.kp_file_id ? [item.kp_file_id] : [])));
-    if (kpIds.size === 0) {
+    if (kpIds.size === 0 && !items.some((item) => isPortalKpLink(item.quote_link))) {
       if (!exportTenderBsmToExcel(items, meta)) message.info('Нет строк для выгрузки');
       return;
     }
     setExporting(true);
     try {
       // Ссылки портала создаются при каждой выгрузке; при ошибке файл со старыми ссылками не отдаём.
-      const links = await createTenderBsmKpLinks(selectedTenderId);
+      const { links, quote_links: quoteLinks } = await createTenderBsmKpLinks(selectedTenderId);
       const kpUrls = new Map(links.map((link) => [link.kp_file_id, link.url]));
       if ([...kpIds].some((id) => !kpUrls.has(id))) {
         message.error('Не удалось создать ссылки на КП портала: выгрузка отменена');
         return;
       }
+      // Нераспознанные сервером ссылки из колонки остаются как есть.
+      const quoteUrls = new Map(
+        quoteLinks.flatMap(({ quote_link, kp_file_id }): [string, string][] => {
+          const url = kpUrls.get(kp_file_id);
+          return url ? [[quote_link.trim(), url]] : [];
+        }),
+      );
       const kpExpiresAt =
         links.map((link) => link.expires_at).sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null;
-      exportTenderBsmToExcel(items, { ...meta, kpUrls, kpExpiresAt });
+      exportTenderBsmToExcel(items, { ...meta, kpUrls, quoteUrls, kpExpiresAt });
     } catch (error) {
-      message.error(`Не удалось создать ссылки на КП портала: ${error instanceof Error ? error.message : 'ошибка запроса'}`);
+      const reason = error instanceof Error ? error.message : 'ошибка запроса';
+      // Выгрузку отменяем всегда: иначе Заказчику уйдут бессрочные внутренние ссылки.
+      message.error(`Не удалось создать ссылки на КП портала, выгрузка отменена: ${reason}`);
     } finally {
       setExporting(false);
     }

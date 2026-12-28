@@ -18,6 +18,8 @@ export interface ITenderBsmExportMeta {
   version: number | null;
   /** Ссылки КП портала: kp_file_id → url. Строки с kp_file_id получают их вместо quote_link. */
   kpUrls?: ReadonlyMap<string, string>;
+  /** Портальные ссылки из колонки «Ссылка на КП»: quote_link после trim → url на тот же файл. */
+  quoteUrls?: ReadonlyMap<string, string>;
   /** Минимальный срок действия ссылок портала (ISO); задан — в примечании пишется «действительны до». Передавать только если ссылки портала использованы. */
   kpExpiresAt?: string | null;
 }
@@ -71,7 +73,11 @@ interface IMergedItem {
 }
 
 /** Слияние дублей в разделе: имя + ед. изм. + цена (в копейках); ссылки — уникальные. */
-const mergeDuplicates = (items: ITenderBsmItem[], kpUrls?: ReadonlyMap<string, string>): IMergedItem[] => {
+const mergeDuplicates = (
+  items: ITenderBsmItem[],
+  kpUrls?: ReadonlyMap<string, string>,
+  quoteUrls?: ReadonlyMap<string, string>,
+): IMergedItem[] => {
   const byKey = new Map<string, IMergedItem>();
   for (const item of items) {
     const key = `${normalizeBsmText(item.name)}|${normalizeBsmText(item.unit_code)}|${Math.round(item.price_per_unit * 100)}`;
@@ -80,9 +86,9 @@ const mergeDuplicates = (items: ITenderBsmItem[], kpUrls?: ReadonlyMap<string, s
       merged = { name: item.name, unit: item.unit_code, price: item.price_per_unit, links: [], portalLinks: [] };
       byKey.set(key, merged);
     }
-    const portalUrl = item.kp_file_id ? kpUrls?.get(item.kp_file_id) : undefined;
-    if (portalUrl && !merged.portalLinks.includes(portalUrl)) merged.portalLinks.push(portalUrl);
     const link = (item.quote_link ?? '').trim();
+    const portalUrl = (item.kp_file_id ? kpUrls?.get(item.kp_file_id) : undefined) ?? quoteUrls?.get(link);
+    if (portalUrl && !merged.portalLinks.includes(portalUrl)) merged.portalLinks.push(portalUrl);
     if (link && !merged.links.includes(link)) merged.links.push(link);
   }
   return [...byKey.values()];
@@ -92,6 +98,7 @@ const mergeDuplicates = (items: ITenderBsmItem[], kpUrls?: ReadonlyMap<string, s
 export const buildTenderBsmExportRows = (
   items: ITenderBsmItem[],
   kpUrls?: ReadonlyMap<string, string>,
+  quoteUrls?: ReadonlyMap<string, string>,
 ): TenderBsmExportRow[] => {
   const bySection = new Map<BsmSectionCode, ITenderBsmItem[]>();
   for (const item of items) {
@@ -112,7 +119,7 @@ export const buildTenderBsmExportRows = (
       engineeringShown = true;
     }
     rows.push({ kind: 'section', level: isSub ? 2 : 1, number: section.code, title: section.title });
-    const merged = mergeDuplicates([...sectionItems].sort(compareItems), kpUrls);
+    const merged = mergeDuplicates([...sectionItems].sort(compareItems), kpUrls, quoteUrls);
     merged.forEach((m, i) => {
       rows.push({
         kind: 'item',
@@ -233,7 +240,7 @@ export const buildTenderBsmWorkbook = (
   items: ITenderBsmItem[],
   meta: ITenderBsmExportMeta,
 ): XLSX.WorkBook => {
-  const rows = buildTenderBsmExportRows(items, meta.kpUrls);
+  const rows = buildTenderBsmExportRows(items, meta.kpUrls, meta.quoteUrls);
   const ws: XLSX.WorkSheet = {};
   writeTitleAndHeader(ws);
 

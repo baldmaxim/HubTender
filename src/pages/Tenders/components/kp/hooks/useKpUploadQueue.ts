@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { getKpErrorInfo, uploadKpFile } from '../../../../../lib/api/tenderKp';
+import type { IKpLinkFile } from '../kpLinks';
 
 export type KpUploadStatus = 'pending' | 'uploading' | 'done' | 'error';
 
@@ -10,6 +11,8 @@ export interface IKpQueueItem {
   folder?: string;
   status: KpUploadStatus;
   error: string | null;
+  /** Сохранённый файл (после загрузки): id для ссылки, раздел и имя — как их записал сервер. */
+  uploaded?: IKpLinkFile;
 }
 
 let counter = 0;
@@ -78,8 +81,9 @@ export const useKpUploadQueue = (): IKpUploadQueue => {
         seen.add(it.key);
         patch(it.key, { status: 'uploading', error: null });
         try {
-          await uploadKpFile(number, it.folder ?? folder, it.file);
-          patch(it.key, { status: 'done' });
+          const saved = await uploadKpFile(number, it.folder ?? folder, it.file);
+          const uploaded = { id: saved.id, folder: saved.folder, file_name: saved.file_name };
+          patch(it.key, { status: 'done', uploaded });
           ok += 1;
         } catch (err) {
           patch(it.key, { status: 'error', error: getKpErrorInfo(err).message });

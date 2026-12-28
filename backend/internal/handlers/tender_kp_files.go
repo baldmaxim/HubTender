@@ -47,6 +47,7 @@ func (h *TenderKPHandler) Register(r chi.Router) {
 	r.Post(base, h.Upload)
 	r.Get(base+"/{id}", h.Download)
 	r.Delete(base+"/{id}", h.Delete)
+	r.Post("/api/v1/tender-kp/{number}/share-links", h.ShareEnsure)
 	r.Post(base+"/{id}/share-links", h.ShareCreate)
 	r.Get(base+"/{id}/share-links", h.ShareList)
 	r.Delete(base+"/{id}/share-links/{linkId}", h.ShareRevoke)

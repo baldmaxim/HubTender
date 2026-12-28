@@ -1175,6 +1175,8 @@ ALTER TABLE public.tender_kp_share_links ADD CONSTRAINT tender_kp_share_links_to
     UNIQUE (token_hash);
 CREATE INDEX IF NOT EXISTS tender_kp_share_links_file_idx
     ON public.tender_kp_share_links (file_id);
+CREATE UNIQUE INDEX IF NOT EXISTS tender_kp_share_links_permanent_uq
+    ON public.tender_kp_share_links (file_id) WHERE token IS NOT NULL AND revoked_at IS NULL;
 
 -- tender_kp_share_opens
 ALTER TABLE public.tender_kp_share_opens ADD CONSTRAINT tender_kp_share_opens_pkey

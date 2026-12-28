@@ -1,0 +1,127 @@
+/* Постоянные ссылки на файлы КП (цвета — --qa-* из токенов темы). Mobile-first. */
+.line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 44px;
+}
+
+.link {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+  min-height: 44px;
+  color: var(--qa-accent);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.pending {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--qa-muted);
+  font-size: 12px;
+}
+
+/* Кнопка копирования: на телефоне — только иконка. */
+.iconBtn {
+  flex: none;
+  min-width: 44px;
+  height: 44px;
+  touch-action: manipulation;
+}
+
+.wideOnly {
+  display: none;
+}
+
+/* Под строкой файла, с отступом под имя (значок 28 + зазор 8 + поле 12). */
+.rowLink {
+  margin-top: -8px;
+  padding: 0 8px 4px 48px;
+}
+
+/* Заголовок раздела: название сжимается, кнопка не увеличивает высоту. */
+.groups :global(.ant-collapse-header-text) {
+  min-width: 0;
+}
+
+.groupBtn {
+  margin: -8px -8px -8px 0;
+}
+
+/* Счётчик и «Скопировать все ссылки». */
+.counterRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+
+.hint {
+  color: var(--qa-muted);
+  font-size: 12px;
+}
+
+/* Кнопки «Скопировать ссылки: раздел (N)» над очередью загрузки. */
+.sectionButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.sectionBtn {
+  height: auto;
+  min-height: 44px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
+  white-space: normal;
+}
+
+.sectionBtn > span:last-child {
+  min-width: 0;
+}
+
+/* Четыре срока в окне «Поделиться»: ширина по подписи, чтобы на 360 px ничего не обрезалось. */
+.ttl:global(.ant-segmented.ant-segmented-block) :global(.ant-segmented-item) {
+  flex: 1 1 auto;
+}
+
+.ttl:global(.ant-segmented.ant-segmented-block) :global(.ant-segmented-item-label) {
+  min-height: 40px;
+  padding: 0 4px;
+  line-height: 40px;
+}
+
+/* Кнопки элемента списка в окне «Поделиться». */
+.itemActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (min-width: 768px) {
+  .wideOnly {
+    display: inline;
+  }
+
+  .link {
+    flex: 0 1 auto;
+  }
+
+  .itemActions {
+    flex: none;
+  }
+}

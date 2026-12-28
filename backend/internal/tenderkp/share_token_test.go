@@ -73,9 +73,36 @@ func TestValidShareToken(t *testing.T) {
 }
 
 func TestValidShareTTL(t *testing.T) {
-	for days, want := range map[int]bool{1: true, 7: true, 30: true, 0: false, -1: false, 2: false, 14: false, 31: false, 365: false} {
+	for days, want := range map[int]bool{1: true, 7: true, 30: true, 90: true, 0: true, -1: false, 2: false, 14: false, 31: false, 365: false} {
 		if got := ValidShareTTL(days); got != want {
 			t.Errorf("ValidShareTTL(%d)=%v, ожидалось %v", days, got, want)
+		}
+	}
+}
+
+func TestShareTokenFromLink(t *testing.T) {
+	const tok = "A1b2C3d4E5f6"
+	for _, link := range []string{
+		"https://kp.su10.ru/" + tok,
+		"https://gp.su10.ru/k/" + tok + "/",
+		"/k/" + tok,
+		"http://any.host/k/" + tok + "?utm=1",
+		"https://kp.su10.ru/" + tok + "#page=2",
+		"https://kp.su10.ru/" + tok + "/?a=/b",
+	} {
+		if got, ok := ShareTokenFromLink(link); !ok || got != tok {
+			t.Errorf("ShareTokenFromLink(%q)=%q,%v", link, got, ok)
+		}
+	}
+	for _, link := range []string{
+		"", tok, "нет ссылки",
+		"https://kp.su10.ru/" + tok + "7",     // 13 символов
+		"https://kp.su10.ru/" + tok[:11],      // 11
+		"https://kp.su10.ru/" + tok + "/view", // не последний сегмент
+		"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+	} {
+		if got, ok := ShareTokenFromLink(link); ok {
+			t.Errorf("ShareTokenFromLink(%q)=%q, ожидалось отсутствие", link, got)
 		}
 	}
 }

@@ -104,20 +104,25 @@ export async function deleteKpFile(number: string, id: string): Promise<void> {
   });
 }
 
-export type KpShareTtlDays = 1 | 7 | 30;
+/** 0 — бессрочно (постоянная ссылка файла). */
+export type KpShareTtlDays = 0 | 1 | 7 | 30;
 
 export type KpShareStatus = 'active' | 'expired' | 'revoked';
 
-/** Ответ создания ссылки: url полный, токен приходит только здесь. */
+/** Ответ создания ссылки: url полный. Ссылка со сроком видна только здесь, постоянная — всегда. */
 export interface IKpShareCreated {
   id: string;
   url: string;
-  expires_at: string;
+  /** null — бессрочно. */
+  expires_at: string | null;
 }
 
 export interface IKpShareLink {
   id: string;
-  expires_at: string;
+  /** Адрес живой постоянной ссылки; у прочих null. */
+  url: string | null;
+  /** null — бессрочно. */
+  expires_at: string | null;
   created_at: string;
   created_by_name: string | null;
   revoked_at: string | null;
@@ -125,6 +130,21 @@ export interface IKpShareLink {
   last_opened_at: string | null;
   can_revoke: boolean;
   status: KpShareStatus;
+}
+
+/** Постоянная ссылка файла. */
+export interface IKpShareFileUrl {
+  file_id: string;
+  url: string;
+}
+
+/** Постоянные ссылки всех файлов тендера; недостающие сервер создаёт. */
+export async function ensureKpShareLinks(number: string): Promise<IKpShareFileUrl[]> {
+  const res = await apiFetch<{ links: IKpShareFileUrl[] } | { data: { links: IKpShareFileUrl[] } }>(
+    `/api/v1/tender-kp/${encodeURIComponent(number)}/share-links`,
+    { method: 'POST', timeoutMs: LIST_TIMEOUT_MS },
+  );
+  return unwrap(res).links ?? [];
 }
 
 const shareBase = (number: string, id: string): string => `${base(number)}/${encodeURIComponent(id)}/share-links`;

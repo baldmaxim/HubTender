@@ -18,14 +18,24 @@ export interface IKpShareLinks {
   revoke: (linkId: string) => Promise<void>;
 }
 
-/** Ссылки файла КП; fileId === null — окно закрыто, ничего не грузим. */
-export const useKpShareLinks = (number: string, fileId: string | null): IKpShareLinks => {
+/**
+ * Ссылки файла КП; fileId === null — окно закрыто, ничего не грузим. onChanged — после создания
+ * или отзыва вкладка перечитывает постоянные ссылки: вместо отозванной постоянной появится новая.
+ */
+export const useKpShareLinks = (
+  number: string,
+  fileId: string | null,
+  onChanged: (revokedPermanent: boolean) => Promise<void>,
+): IKpShareLinks => {
   const { message } = App.useApp();
   const [items, setItems] = useState<IKpShareLink[]>([]);
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<IKpShareCreated | null>(null);
   const seqRef = useRef(0);
+  // Окно могли переключить на другой файл, пока шёл запрос: старый список тогда не грузим.
+  const fileRef = useRef(fileId);
+  fileRef.current = fileId;
 
   const load = useCallback(async () => {
     const seq = ++seqRef.current;
@@ -57,30 +67,36 @@ export const useKpShareLinks = (number: string, fileId: string | null): IKpShare
       if (fileId === null) return;
       setCreating(true);
       try {
-        setCreated(await createKpShareLink(number, fileId, ttlDays));
-        await load();
+        const link = await createKpShareLink(number, fileId, ttlDays);
+        if (fileRef.current === fileId) setCreated(link);
+        await onChanged(false);
+        if (fileRef.current === fileId) await load();
       } catch (err) {
         message.error(getKpErrorInfo(err).message);
       } finally {
         setCreating(false);
       }
     },
-    [number, fileId, load, message],
+    [number, fileId, load, message, onChanged],
   );
 
   const revoke = useCallback(
     async (linkId: string) => {
       if (fileId === null) return;
+      // url есть только у постоянной: лишь при её отзыве вкладка забывает ссылку файла.
+      const permanent = items.some((l) => l.id === linkId && l.url !== null);
       try {
         await revokeKpShareLink(number, fileId, linkId);
         message.success('Ссылка отозвана');
         if (created?.id === linkId) setCreated(null);
-        await load();
+        if (fileRef.current === fileId) await load();
+        await onChanged(permanent);
+        if (fileRef.current === fileId) await load();
       } catch (err) {
         message.error(getKpErrorInfo(err).message);
       }
     },
-    [number, fileId, created, load, message],
+    [number, fileId, items, created, load, message, onChanged],
   );
 
   return { items, loading, creating, created, create, revoke };

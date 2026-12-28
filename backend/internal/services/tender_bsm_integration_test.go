@@ -826,3 +826,125 @@ func TestTenderBsmIntegration_ChangeCost(t *testing.T) {
 		})
 	}
 }
+
+func bsmImpCost(name string, price float64, costs ...string) TenderBsmImportRowInput {
+	r := bsmImpRow(name, "шт", price, "")
+	r.DetailCostCategoryIDs = costs
+	return r
+}
+
+// Затрата из файла: UPDATE существующей строки, INSERT своей и общей затраты,
+// несуществующая затрата откатывает транзакцию.
+func TestTenderBsmIntegration_ImportCosts(t *testing.T) {
+	f := newBsmFixture(t)
+	ctx := context.Background()
+	svc := NewTenderBsmService(repository.NewTenderBsmRepo(f.pool))
+
+	bare, err := svc.Create(ctx, f.tenderID, TenderBsmCreateInput{Name: "Без затраты", UnitCode: "шт", PricePerUnit: 1})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	res, err := svc.Import(ctx, f.tenderID, bsmImpIn(f.dccID,
+		bsmImpCost("без затраты", 1, f.dcc2ID), // UPDATE: ставим затрату
+		bsmImpCost("Со своей", 5, f.dcc3ID),    // INSERT: своя затрата
+		bsmImpCost("С общей", 6),               // INSERT: затрата по умолчанию
+	))
+	if err != nil || res.Added != 2 || res.Updated != 1 || len(res.Items) != 3 {
+		t.Fatalf("Import: %+v, %v", res, err)
+	}
+	want := map[string]string{"Без затраты": f.dcc2ID, "Со своей": f.dcc3ID, "С общей": f.dccID}
+	for _, it := range res.Items {
+		if derefStr(it.DetailCostCategoryID) != want[it.Name] {
+			t.Fatalf("затрата %q: %v, want %s", it.Name, derefStr(it.DetailCostCategoryID), want[it.Name])
+		}
+	}
+
+	// Повтор без общей затраты: всё на месте, изменений нет.
+	res, err = svc.Import(ctx, f.tenderID, bsmImpIn("",
+		bsmImpCost("без затраты", 1, f.dcc2ID), bsmImpCost("Со своей", 5, f.dcc3ID), bsmImpCost("С общей", 6)))
+	if err != nil || res.Added != 0 || res.Updated != 0 || res.Unchanged != 3 {
+		t.Fatalf("повторный Import: %+v, %v", res, err)
+	}
+
+	// UPDATE без смены затраты: обе локации получают цену, затраты остаются прежними.
+	for _, cost := range []string{f.dccID, f.dcc2ID} {
+		if _, err := svc.Create(ctx, f.tenderID, TenderBsmCreateInput{
+			Name: "Две локации", UnitCode: "шт", PricePerUnit: 3, DetailCostCategoryID: cost,
+		}); err != nil {
+			t.Fatalf("Create: %v", err)
+		}
+	}
+	res, err = svc.Import(ctx, f.tenderID, bsmImpIn(f.dcc3ID, bsmImpCost("Две локации", 4, f.dccID, f.dcc2ID)))
+	if err != nil || res.Added != 0 || res.Updated != 2 {
+		t.Fatalf("две локации: %+v, %v", res, err)
+	}
+	kept := map[string]float64{}
+	for _, it := range res.Items {
+		if it.Name == "Две локации" {
+			kept[derefStr(it.DetailCostCategoryID)] = it.PricePerUnit
+		}
+	}
+	if len(kept) != 2 || kept[f.dccID] != 4 || kept[f.dcc2ID] != 4 {
+		t.Fatalf("две локации, затраты и цены: %v", kept)
+	}
+
+	const noSuch = "99999999-9999-9999-9999-999999999999"
+	// INSERT с несуществующей затратой: обновление той же транзакции откатывается.
+	if _, err := svc.Import(ctx, f.tenderID, bsmImpIn("",
+		bsmImpCost("без затраты", 100), bsmImpCost("Новая", 1, noSuch),
+	)); !errors.Is(err, repository.ErrTenderBsmCostNotFound) {
+		t.Fatalf("несуществующая затрата (INSERT): %v", err)
+	}
+	// UPDATE: строке без затраты ставится несуществующая.
+	free, err := svc.Create(ctx, f.tenderID, TenderBsmCreateInput{Name: "Свободная", UnitCode: "шт", PricePerUnit: 2})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if _, err := svc.Import(ctx, f.tenderID, bsmImpIn("", bsmImpCost("Свободная", 2, noSuch))); !errors.Is(err, repository.ErrTenderBsmCostNotFound) {
+		t.Fatalf("несуществующая затрата (UPDATE): %v", err)
+	}
+	items, err := svc.List(ctx, f.tenderID)
+	if err != nil || len(items) != 6 {
+		t.Fatalf("после отката: %d, %v", len(items), err)
+	}
+	b, _ := bsmFindByID(t, items, bare.ID)
+	fr, _ := bsmFindByID(t, items, free.ID)
+	if b.PricePerUnit != 1 || fr.DetailCostCategoryID != nil {
+		t.Fatalf("откат: %+v / %+v", b, fr)
+	}
+}
+
+// Ссылка на КП появилась в расчёте после посева: «Обновить из расчёта» дозаполняет
+// пустую ссылку и не трогает введённую вручную.
+func TestTenderBsmIntegration_RefreshFillsLinks(t *testing.T) {
+	f := newBsmFixture(t)
+	ctx := context.Background()
+	svc := NewTenderBsmService(repository.NewTenderBsmRepo(f.pool))
+
+	f.addBoq("m1", true, 20000, 100, "RUB", "в цене", 0, "основн.", "")
+	f.addBoq("m2", true, 20000, 200, "RUB", "в цене", 0, "основн.", "")
+	res, err := svc.Refresh(ctx, f.tenderID, bsmDetail(f.dccID))
+	if err != nil || res.Added != 2 || res.LinksFilled != 0 {
+		t.Fatalf("посев: %+v, %v", res, err)
+	}
+	g1 := bsmFind(t, res.Items, f.mat["m1"], 100)
+	g2 := bsmFind(t, res.Items, f.mat["m2"], 200)
+	manual := "https://manual"
+	if _, err := svc.Update(ctx, f.tenderID, g2.ID, TenderBsmUpdateInput{QuoteLink: &manual}); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+
+	f.exec(`UPDATE public.boq_items SET quote_link = 'https://kp/new' WHERE tender_id = $1::uuid`, f.tenderID)
+	res, err = svc.Refresh(ctx, f.tenderID, bsmDetail(f.dccID))
+	if err != nil || res.LinksFilled != 1 || res.Added != 0 || res.Updated != 0 {
+		t.Fatalf("Refresh: %+v, %v, want links_filled=1", res, err)
+	}
+	a, _ := bsmFindByID(t, res.Items, g1.ID)
+	b, _ := bsmFindByID(t, res.Items, g2.ID)
+	if derefStr(a.QuoteLink) != "https://kp/new" || !a.UpdatedAt.After(g1.UpdatedAt) || derefStr(b.QuoteLink) != manual {
+		t.Fatalf("ссылки: %v / %v", derefStr(a.QuoteLink), derefStr(b.QuoteLink))
+	}
+	if res, err = svc.Refresh(ctx, f.tenderID, bsmDetail(f.dccID)); err != nil || res.LinksFilled != 0 {
+		t.Fatalf("повторный Refresh: %+v, %v", res, err)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"regexp"
 )
 
 // Внешние ссылки на файлы КП (docs/TENDER_KP.md, «Внешние ссылки»): токен и срок.
@@ -16,11 +17,15 @@ const (
 	shareRejectFrom = 248
 )
 
-// ShareTTLDays — допустимые сроки действия ссылки в днях.
-var ShareTTLDays = map[int]bool{1: true, 7: true, 30: true}
+// ShareTTLPermanent — ttl_days постоянной (бессрочной) ссылки.
+const ShareTTLPermanent = 0
+
+// ShareTTLDays — допустимые сроки действия ссылки в днях (0 — бессрочно).
+var ShareTTLDays = map[int]bool{ShareTTLPermanent: true, 1: true, 7: true, 30: true, 90: true}
 
 // NewShareToken возвращает случайный токен (12 символов base62, rejection sampling без
-// смещения) и sha256 hex от него. В БД хранится только хэш; токен отдаётся один раз.
+// смещения) и sha256 hex от него. У ссылки со сроком в БД хранится только хэш (токен отдаётся
+// один раз), у постоянной — ещё и сам токен, чтобы показывать ссылку повторно.
 func NewShareToken() (token, hash string, err error) {
 	out := make([]byte, 0, ShareTokenLen)
 	buf := make([]byte, 32)
@@ -62,5 +67,18 @@ func ValidShareToken(token string) bool {
 	return true
 }
 
-// ValidShareTTL — срок ссылки допустим: 1, 7 или 30 дней.
+// shareLinkTokenRe — токен в последнем сегменте пути ссылки (допустимы хвостовой /, query и fragment).
+var shareLinkTokenRe = regexp.MustCompile(`/([0-9A-Za-z]{12})/?(?:[?#].*)?$`)
+
+// ShareTokenFromLink извлекает из адреса кандидата в токен ссылки. Домен не проверяется:
+// наша ли это ссылка, решает совпадение хэша с БД.
+func ShareTokenFromLink(link string) (string, bool) {
+	m := shareLinkTokenRe.FindStringSubmatch(link)
+	if m == nil {
+		return "", false
+	}
+	return m[1], true
+}
+
+// ValidShareTTL — срок ссылки допустим: 0 (бессрочно), 1, 7, 30 или 90 дней.
 func ValidShareTTL(days int) bool { return ShareTTLDays[days] }
