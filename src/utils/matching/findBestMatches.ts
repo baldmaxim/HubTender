@@ -12,6 +12,8 @@
  *    соседними якорями и только при схожести наименований не ниже 60%.
  * 3. Перенесённые блоки — точное наименование + ед. среди оставшихся строк
  *    с продолжением последовательности.
+ * 4. Переписанные другими словами строки — внутри одного раздела, по виду слоя и общим
+ *    редким словам (matchRenamedRows). Такие пары всегда 'low_confidence'.
  *
  * item_no влияет только на оценку и только если нумерация между версиями не перебита.
  */
@@ -24,6 +26,7 @@ import {
 } from './calculateMatchScore';
 import { normalizeString, similarityFromNormalized } from './similarity';
 import { alignByKey } from './alignByKey';
+import { matchRenamedRows, type RenamedRow } from './matchRenamedRows';
 import type { ClientPosition } from '../../lib/types';
 
 /** Минимальная схожесть наименований (0..1) для нечёткой пары. */
@@ -104,6 +107,8 @@ class Alignment {
   readonly oldUsed: Uint8Array;
   /** Схожесть наименований сопоставленной пары — чтобы не считать её повторно. */
   readonly similarity: Float64Array;
+  /** Новые строки, сопоставленные по смыслу (фаза 4): их пользователь должен проверить. */
+  readonly renamed = new Set<number>();
 
   constructor(oldCount: number, newCount: number) {
     this.newToOld = new Int32Array(newCount).fill(-1);
@@ -239,6 +244,32 @@ function matchMovedRows(ctx: MatchContext) {
   }
 }
 
+function toRenamedRow(position: ClientPosition | ParsedRow, meta: RowMeta, hasCosts: boolean): RenamedRow {
+  return {
+    workName: position.work_name || '',
+    unitCode: meta.unitCode,
+    volume: position.volume ?? null,
+    level: position.hierarchy_level ?? 0,
+    hasCosts,
+  };
+}
+
+/** Фаза 4: строки того же раздела, переписанные другими словами. */
+function matchRenamed(ctx: MatchContext) {
+  const { alignment } = ctx;
+  const pairs = matchRenamedRows(
+    ctx.oldPositions.map((position, idx) =>
+      toRenamedRow(position, ctx.oldMetas[idx], (position.total_material ?? 0) + (position.total_works ?? 0) > 0)),
+    ctx.newPositions.map((position, idx) => toRenamedRow(position, ctx.newMetas[idx], false)),
+    alignment.newToOld,
+    alignment.oldUsed
+  );
+  for (const { oldIdx, newIdx, similarity } of pairs) {
+    alignment.link(oldIdx, newIdx, similarity);
+    alignment.renamed.add(newIdx);
+  }
+}
+
 /**
  * Найти лучшие совпадения для всех позиций
  *
@@ -275,6 +306,7 @@ export function findBestMatches(
 
   matchGaps(ctx);
   matchMovedRows(ctx);
+  matchRenamed(ctx);
 
   const results: MatchResult[] = [];
   ctx.alignment.newToOld.forEach((oldIdx, newIdx) => {
@@ -285,7 +317,7 @@ export function findBestMatches(
       oldPositionId: activeOld[oldIdx].id,
       newPositionIndex: newIdx,
       score,
-      matchType: isAutoMatchScore(score, threshold) ? 'auto' : 'low_confidence',
+      matchType: !ctx.alignment.renamed.has(newIdx) && isAutoMatchScore(score, threshold) ? 'auto' : 'low_confidence',
     });
   });
 

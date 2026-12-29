@@ -29,8 +29,10 @@ type addPosPair struct {
 }
 
 // copyAdditionalPositions copies is_additional=true positions from the source
-// tender to the new tender, resolving parent references via oldToNew or by
-// item_no fallback (verbatim behaviour from execute_version_transfer lines 817-1073).
+// tender to the new tender, resolving parent references via oldToNew, by
+// item_no fallback (verbatim behaviour from execute_version_transfer lines 817-1073)
+// or, as a last resort, by the nearest matched neighbour of the old parent — so
+// that an additional position and its BOQ rows are not silently lost.
 // Returns (copied, skipped, boqCopied, parentLinksRestored, error).
 func copyAdditionalPositions(
 	ctx context.Context,
@@ -137,7 +139,10 @@ func copyAdditionalPositions(
 }
 
 // resolveAdditionalParent finds the new target parent ID for an additional position.
-// Priority: direct oldToNew match, then item_no fuzzy fallback.
+// Priority: direct oldToNew match, then item_no fuzzy fallback, then the nearest
+// matched neighbour of the old parent. The last step exists because an unmatched
+// parent without a usable item_no used to drop the additional position together
+// with its BOQ rows without any notice.
 func resolveAdditionalParent(
 	ctx context.Context,
 	tx pgx.Tx,
@@ -161,11 +166,14 @@ func resolveAdditionalParent(
 		`SELECT item_no, position_number FROM public.client_positions WHERE id = $1::uuid`,
 		*ap.parentPositionID,
 	).Scan(&parentItemNo, &parentPosNum)
-	if err != nil && err != pgx.ErrNoRows {
+	if err == pgx.ErrNoRows {
+		return "", nil
+	}
+	if err != nil {
 		return "", fmt.Errorf("transferRepo: lookup old parent: %w", err)
 	}
 	if parentItemNo == nil {
-		return "", nil
+		return nearestMatchedPosition(ctx, tx, oldToNew, parentPosNum)
 	}
 
 	var targetID string
@@ -191,6 +199,42 @@ func resolveAdditionalParent(
 		`, newTenderID, *parentItemNo, parentPosNum).Scan(&targetID)
 	}
 
+	if targetID == "" {
+		return nearestMatchedPosition(ctx, tx, oldToNew, parentPosNum)
+	}
+
+	return targetID, nil
+}
+
+// nearestMatchedPosition returns the new id of the matched (non-additional) source
+// position closest to parentPosNum: the nearest one above, otherwise the nearest
+// one below. Returns "" when nothing is matched.
+func nearestMatchedPosition(
+	ctx context.Context,
+	tx pgx.Tx,
+	oldToNew map[string]string,
+	parentPosNum float64,
+) (string, error) {
+	if len(oldToNew) == 0 {
+		return "", nil
+	}
+	oldIDs, newIDs := splitIDPairs(oldToNew)
+
+	var targetID string
+	err := tx.QueryRow(ctx, `
+		SELECT m.new_id::text
+		FROM unnest($1::uuid[], $2::uuid[]) AS m(old_id, new_id)
+		JOIN public.client_positions p ON p.id = m.old_id
+		WHERE p.is_additional = false
+		ORDER BY (p.position_number > $3), abs(p.position_number - $3), p.id
+		LIMIT 1
+	`, oldIDs, newIDs, parentPosNum).Scan(&targetID)
+	if err == pgx.ErrNoRows {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("transferRepo: find nearest matched position: %w", err)
+	}
 	return targetID, nil
 }
 

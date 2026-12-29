@@ -687,6 +687,94 @@ func TestExecuteVersionTransfer_AdditionalPositionAuthoritativeCalculation(t *te
 	}
 }
 
+// ─── §11. Additional position whose parent is unmatched and has no item_no ──
+
+func TestExecuteVersionTransfer_AdditionalPositionFallsBackToMatchedNeighbor(t *testing.T) {
+	// The matched source rows stand at position_number 1 ('itest-normal') and
+	// 6 ('itest-lower'); the unmatched parent of the additional position moves.
+	cases := []struct {
+		name         string
+		tag          string
+		parentPosNum float64
+	}{
+		// 'itest-lower' is CLOSER (distance 1 vs 4): the row above must still win.
+		{name: "nearest matched above wins", tag: "nbr-up", parentPosNum: 5},
+		// Nothing matched above: the NEAREST row below ('itest-normal').
+		{name: "nearest matched below", tag: "nbr-down", parentPosNum: 0.5},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			pool := newTestPool(t)
+			f := seedTransferSource(t, pool, tc.tag, nil)
+			f.seedFullBoq(t, pool, calc.CurrencyRUB)
+
+			var lowerPosID, orphanParentID string
+			if err := pool.QueryRow(ctx, `INSERT INTO public.client_positions
+			        (tender_id, position_number, work_name, is_additional)
+			      VALUES ($1::uuid, 6, 'itest-lower', false) RETURNING id::text`,
+				f.srcTenderID).Scan(&lowerPosID); err != nil {
+				t.Fatalf("lower position: %v", err)
+			}
+			if err := pool.QueryRow(ctx, `INSERT INTO public.client_positions
+			        (tender_id, position_number, item_no, work_name, is_additional)
+			      VALUES ($1::uuid, $2, NULL, 'itest-unmatched', false) RETURNING id::text`,
+				f.srcTenderID, tc.parentPosNum).Scan(&orphanParentID); err != nil {
+				t.Fatalf("unmatched parent: %v", err)
+			}
+			if _, err := pool.Exec(ctx,
+				`UPDATE public.client_positions SET parent_position_id = $1::uuid WHERE id = $2::uuid`,
+				orphanParentID, f.addPosID); err != nil {
+				t.Fatalf("reparent additional: %v", err)
+			}
+
+			in := f.transferInput()
+			lvl := 0
+			in.NewPositions = append(in.NewPositions,
+				NewPositionInput{RowIndex: 1, WorkName: "itest-lower", HierarchyLevel: &lvl})
+			in.Matches = append(in.Matches, MatchInput{OldPositionID: lowerPosID, NewRowIndex: 1})
+
+			res, err := NewTransferRepo(pool).ExecuteVersionTransfer(ctx, in)
+			if err != nil {
+				t.Fatalf("transfer failed: %v", err)
+			}
+			if res.AdditionalWorksCopied != 1 || res.AdditionalWorksSkipped != 0 {
+				t.Fatalf("additional works (copied %d, skipped %d), want (1, 0)",
+					res.AdditionalWorksCopied, res.AdditionalWorksSkipped)
+			}
+			newID := newVersionID(t, pool, f)
+
+			var addID, parentName string
+			if err := pool.QueryRow(ctx, `
+				SELECT a.id::text, p.work_name
+				FROM public.client_positions a
+				JOIN public.client_positions p
+				  ON p.id = a.parent_position_id AND p.tender_id = a.tender_id
+				WHERE a.tender_id = $1::uuid AND a.is_additional = true`,
+				newID).Scan(&addID, &parentName); err != nil {
+				t.Fatalf("new additional position: %v", err)
+			}
+			if parentName != "itest-normal" {
+				t.Fatalf("additional parent = %q, want %q", parentName, "itest-normal")
+			}
+
+			var addWork vtRow
+			for _, r := range readTenderBoq(t, pool, newID) {
+				if r.isAdd {
+					addWork = r
+				}
+			}
+			if addWork.posID != addID {
+				t.Fatalf("additional BOQ position = %q, want %q", addWork.posID, addID)
+			}
+			if got := fval(t, addWork.total, "add total"); got != tAddWorkTotal {
+				t.Fatalf("additional total_amount = %v, want %v", got, tAddWorkTotal)
+			}
+		})
+	}
+}
+
 // ─── §12. Grand total is computed AFTER commercial + insurance, exactly once ─
 
 func TestExecuteVersionTransfer_GrandTotalIncludesInsuranceAndCommercial(t *testing.T) {

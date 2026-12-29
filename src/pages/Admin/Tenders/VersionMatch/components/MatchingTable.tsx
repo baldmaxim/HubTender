@@ -128,8 +128,9 @@ function MatchingTableInner({
           case 'additional':
             return match.isAdditional;
           case 'low_confidence':
-            // Показываем строки с совпадением менее 80% (включая low_confidence, manual)
-            return match.oldPosition && match.newPosition && match.score && match.score.total < 80;
+            // Совпадение менее 80% (включая manual) и пары, подобранные по смыслу: их оценка бывает и выше
+            return match.oldPosition && match.newPosition &&
+              (match.matchType === 'low_confidence' || (match.score && match.score.total < 80));
           case 'all':
           default:
             return !match.isAdditional; // Показываем все кроме ДОП работ (они в отдельной панели)
